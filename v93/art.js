@@ -233,31 +233,15 @@ function drawHunter(x,y,rot,beat,k=1){
  C.restore()
 }
 
+// Original overhead collie atlas, registered to one body center. No per-frame image allocation.
+const collieAtlas=new Image();collieAtlas.src='collie-run.png?v=9.3.1'
 function drawShepherd(x,y,rot,beat){
- const fur=(coords,fill)=>{C.beginPath();for(let j=0;j<coords.length;j+=2)C.lineTo(coords[j],coords[j+1]);C.closePath();C.fillStyle=fill;C.fill()}
- C.save();C.translate(x,y);C.rotate(rot);C.scale(.91,.91)
- oval(4,7,15,30,'#15352955')
- // Top-down border collie: animated jogging paws under the long coat.
- C.save();C.translate(0,15);C.rotate(.38*Math.sin(beat*.48))
- fur([-3,-1,-7,8,-6,17,-3,24,1,29,5,23,7,14,6,7,3,-1],shade(-3,6,26,'#51585b','#272b30','#171d22'))
- fur([-4,16,0,23,1,29,5,23,6,17,1,19],'#eeeae0');C.restore()
- for(let side of [-1,1]){
-  const fore=Math.sin(beat+side*1.57),hind=Math.sin(beat+side*1.57+2.5)
-  oval(side*8,-12+fore*6,2.9,9,'#272c30',side*.19)
-  oval(side*8,-17+fore*7,2.6,4,'#f8f3e7')
-  oval(side*7,13+hind*7,3.2,9,'#292e32',-side*.18)
-  oval(side*7,18+hind*8,2.6,4,'#f7f3e8')
- }
- fur([-8,-18,-12,-9,-10,-5,-13,1,-10,6,-11,12,-6,20,0,23,6,20,11,12,10,6,13,1,10,-5,12,-9,8,-18],shade(-6,-8,30,'#555b60','#30363a','#1b2026'))
- fur([-8,-17,-13,-11,-10,-4,-7,-1,-5,-5,0,-3,6,-5,8,-1,12,-7,12,-13,8,-18],shade(-6,-13,18,'#fffdf5','#eeeae2','#c9c9c2'))
- for(let side of [-1,1]){
-  C.save();C.scale(side,1)
-  fur([4,-20,11,-23,10,-14,8,-11,4,-14], '#23282d')
-  fur([7,-20,9,-21,8,-15,6,-14],'#66696b');C.restore()
- }
- oval(0,-19,8,9,shade(-3,-23,15,'#62696a','#292e33','#14191d'))
- fur([-2,-27,-3,-23,-2,-19,-4,-15,0,-12,4,-15,2,-19,3,-23,2,-27],'#f6f2e7')
- oval(0,-26,3.7,3.5,'#f7f4eb');oval(0,-29,2.65,1.9,'#1a1e24')
+ if(!collieAtlas.complete||!collieAtlas.naturalWidth)return
+ const phase=beat/(2*Math.PI),frame=Math.floor(phase*4)%4,bob=Math.cos(phase*4*Math.PI)
+ C.save();C.translate(x,y);C.rotate(rot)
+ oval(3,5,12,27,'#15352955')
+ C.translate(0,bob*.75)
+ C.drawImage(collieAtlas,frame*192,0,192,320,-20,-35,40,70)
  C.restore()
 }
 function trailProp(o){

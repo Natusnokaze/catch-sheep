@@ -2,8 +2,8 @@ const sounds=(()=>{
  let enabled=true,music=true,ctx,bus,loop,score,howled=false,barked=0,cues={},promises={},duckUntil=0
  const fx=new Set()
  try{enabled=localStorage.v93_wolfSound!=='off';music=localStorage.v93_meadowMusic!=='off'}catch{}
- for(let name of ['meadow',...(wolfMode?['howl','baa','gallop']:[]),...(sunMode?['bell']:[])]){
-  promises[name]=fetch(name+'.mp3').then(r=>r.arrayBuffer()).catch(()=>null)
+ for(let name of ['meadow',...(wolfMode?['howl','baa','gallop']:[]),...(sunMode?['bell','collie-barks']:[])]){
+  promises[name]=fetch(name+'.mp3'+(name==='collie-barks'?'?v=9.3.1':'')).then(r=>r.arrayBuffer()).catch(()=>null)
  }
  function unlock(){
   if(!enabled&&!music)return
@@ -50,8 +50,9 @@ const sounds=(()=>{
     loop.source.playbackRate.value=.86+.17*t/60+.35*(trail?boost:ease((t-50)/1.5))
    }
    if(!howled&&t>=wolfAt&&t<wolfAt+1){duck(1.65);play('howl',1.05);howled=true}
-   
-   
+   if(trail&&!barked&&t>=53&&t<54.4&&cues['collie-barks']){
+    if(play('collie-barks',.86)){barked=1;duck(1.34)}
+   }
   }
   if(!music)return
   // First-level rounds take one short phrase. Full rounds follow the clock.

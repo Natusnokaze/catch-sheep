@@ -1,0 +1,6 @@
+Dog barking recording: “Barking of a dog 2.ogg”, Amada44 (own work, 2014-04-17).
+Source: https://commons.wikimedia.org/wiki/File:Barking_of_a_dog_2.ogg
+License: Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0)
+https://creativecommons.org/licenses/by-sa/3.0/
+This separate adapted audio asset collie-barks.mp3 is distributed under the same license.
+Changes: selected the first two barks, short edge fades, mono MP3 encoding and peak limiting.
