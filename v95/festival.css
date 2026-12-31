@@ -1,0 +1,33 @@
+@font-face{font-family:Spring;src:url(serif.woff) format("woff");font-weight:700;font-display:swap}
+.festivalLink{position:absolute;top:max(66px,8.3%);left:50%;transform:translateX(-50%);background:#a4301c;color:#ffe69f;border:1px solid #faa55e;border-radius:24px;padding:6px 16px;font-size:14px;text-decoration:none;white-space:nowrap;z-index:3}
+@media(max-height:735px){.festivalLink{top:54px;font-size:12px;padding:4px 9px}}
+@media(max-height:575px){.festivalLink{top:auto;bottom:36%}}
+.springVeil{background:linear-gradient(#092f2eed,#1841386b 25%,transparent 43%,transparent 56%,#133c2fc7 75%,#092e29 100%),radial-gradient(ellipse at 50% 50%,transparent 24%,#0a2d2866)}
+.fHead{position:absolute;inset:13% 0 auto;color:#ffeaab;text-shadow:0 3px 7px #24311a;letter-spacing:4px}
+.fHead div{font-size:14px}.fHead h2{font:700 clamp(40px,min(15vw,8dvh),88px)/1.4 Spring,serif;letter-spacing:.08em;margin:2px 0 0 .08em;color:#fff0b7}
+.fHead h2:before,.fHead h2:after{content:'✦';font:400 20px serif;vertical-align:middle;color:#fed065;margin:0 5px}
+.fNav{position:absolute;bottom:max(3%,env(safe-area-inset-bottom));width:min(92%,408px);left:50%;transform:translateX(-50%)}
+.fNav p{font-size:15px;letter-spacing:.5px;margin:0 0 13px;text-shadow:0 1px 5px #132d1e}
+.fOptions{display:flex;gap:3px;padding:4px;background:#102e27aa;border-radius:26px;border:1px solid #f7e19766;margin-bottom:13px}
+.fOptions button{flex:1;padding:10px 0;background:transparent;border:none;box-shadow:none;font:700 16px Spring,serif;color:#ffedbc}
+.fOptions button[aria-pressed=true]{color:#532e0d;background:linear-gradient(120deg,#ffe7a0,#ffc86a)}
+.fPlay,.sheet .play.fPlay{color:#fff6cb;background:linear-gradient(#e94d32,#b72920);border:1.5px solid #ffce7b;box-shadow:0 4px #742d1a,0 7px 18px #1b241967,inset 0 0 0 3px #b03121;font:700 21px system-ui;letter-spacing:3px;padding:14px}
+.fLinks{display:flex;justify-content:center;gap:15px;align-items:center;margin-top:17px}
+.fLinks button,.fLinks a{background:transparent;color:#fff4d4;box-shadow:none;font-size:14px;padding:5px 7px;text-decoration:none}
+.fLinks button:first-child{color:#ffdb76}
+.fCount{display:flex;gap:6px;align-items:center;justify-content:center;text-shadow:0 1px 4px #193322}
+.fCount span{display:inline-block;padding:5px 0;width:40px;border-radius:8px;border:1px solid #fce6a2;background:#11332ca6;color:#ffeab1}
+.fCount span.on{background:#ffda69;color:#532906;text-shadow:none}
+.actions .confirm:disabled{opacity:.68;background:#204437;color:#e6eed2;box-shadow:none}
+.sunReplay{position:absolute;bottom:calc(3% + 48px);width:100%;display:flex;justify-content:center;gap:6px}.sunReplay button{font-size:14px;padding:7px 11px}
+.sunReplay button.active{background:#ffe087;color:#60400e}
+.fOutcome{position:absolute;top:max(1%,env(safe-area-inset-top));width:100%;text-shadow:0 2px 6px #142916}
+.fOutcome strong{display:block;font-size:clamp(18px,3dvh,25px);color:#ffe498}.fOutcome div{font-size:15px;line-height:1.6}
+.fOutcome small{font-size:13px;display:block}.fOutcome small i{color:#ffdb5e;font-style:normal}
+.posterBackdrop{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#062821ef;pointer-events:auto;gap:12px;padding:14px}
+.posterBackdrop img{display:block;width:min(91vw,53dvh,495px);border-radius:10px;box-shadow:0 6px 32px #0618109c;-webkit-user-select:auto;user-select:auto;-webkit-touch-callout:default}
+.posterBackdrop p{margin:0;font-size:14px;color:#ffe5a0}.posterBackdrop a,.posterBackdrop button{color:#2e3421;background:#ffdf8c;font-size:15px;padding:11px 20px;border-radius:27px;text-decoration:none}.posterBackdrop button:first-child{background:#ffffff22;color:white}
+.posterBackdrop div{display:flex;gap:9px}
+@media(max-height:730px){.fNav{bottom:1.6%}.fHead{top:12%}.fNav p{margin:0 0 8px;font-size:14px}.fOptions button{padding:7px 0;font-size:14px}.fPlay{padding:10px}.fLinks{margin-top:10px}.fOutcome small{font-size:12px}.fCount span{padding:3px 0}.fOutcome{top:.8%}}
+@media(max-height:580px){.fNav p{display:none}.fNav{bottom:1%}.fOptions{margin-bottom:5px}.fHead div{display:none}.fLinks{margin-top:5px}.fPlay{padding:6px;font-size:17px}.fOutcome small{display:none}}
+.soundRow{display:flex;gap:10px;justify-content:center;margin-bottom:8px}.sheet .retry{display:block;margin:18px auto 0}.fOutcome strong{font-size:clamp(16px,min(5.3vw,3dvh),24px)}
