@@ -233,15 +233,16 @@ function drawHunter(x,y,rot,beat,k=1){
  C.restore()
 }
 
-// Original overhead collie atlas, registered to one body center. No per-frame image allocation.
-const collieAtlas=new Image();collieAtlas.src='collie-run.png?v=9.3.1'
+// User-approved GIF: eight original transparent, equally registered frames.
+const collieAtlas=new Image();collieAtlas.src='collie-run-v932.png?v=9.3.2'
 function drawShepherd(x,y,rot,beat){
  if(!collieAtlas.complete||!collieAtlas.naturalWidth)return
- const phase=beat/(2*Math.PI),frame=Math.floor(phase*4)%4,bob=Math.cos(phase*4*Math.PI)
+ const frame=Math.floor(beat/(22*.08))%8
  C.save();C.translate(x,y);C.rotate(rot)
- oval(3,5,12,27,'#15352955')
- C.translate(0,bob*.75)
- C.drawImage(collieAtlas,frame*192,0,192,320,-20,-35,40,70)
+ oval(3,5,10,24,'#15352955')
+ // Original nose points down; rotate by pi to match the existing heading.
+ C.rotate(Math.PI)
+ C.drawImage(collieAtlas,(frame%4)*164,Math.floor(frame/4)*440,164,440,-10.25,-27.5,20.5,55)
  C.restore()
 }
 function trailProp(o){
