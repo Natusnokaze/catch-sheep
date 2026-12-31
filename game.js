@@ -27,7 +27,7 @@ try{herd=JSON.parse(localStorage.wool27||'{}')}catch{saved=false}
 // completed world intact for replay while the next run loads off-thread.
 let upcoming=null
 function nextRun(n){
- const day=datestr(),trail=n===1
+ const day=datestr(),trail=true
  if(upcoming&&upcoming.day===day&&upcoming.trail===trail)return upcoming
  upcoming?.worker?.terminate()
  const seed=+day.replaceAll('-',''),runSeed=Math.floor(Math.random()*4294967296)
@@ -43,7 +43,7 @@ function nextRun(n){
   setTimeout(()=>{if(job===upcoming)done(simulate(seed,true,runSeed,trail))},5)
  }
  try{
-  let w=job.worker=new Worker('worker.js?v=9.2&mode=wolf')
+  let w=job.worker=new Worker('worker.js?v=10.0&mode=wolf')
   w.onmessage=e=>done(e.data)
   w.onerror=fallback
   w.postMessage({seed,hard:true,runSeed,trail})
@@ -64,7 +64,7 @@ function prepare(){
  function done(data){if(seed!==seedToken)return;Object.assign(world,data);if(duel)prediction=rankRace(world.frames,world.path)[0];ready=true;loading=false;if(waiting)start()}
  function fallback(){if(!ready&&day===activeDate)done(simulate(seed,hard))}
  try{
-  if(!worker||!duel){worker?.terminate();worker=new Worker('worker.js?v=9.2'+(duel?'&mode=duel':wolfMode?'&mode=wolf':''))}
+  if(!worker||!duel){worker?.terminate();worker=new Worker('worker.js?v=10.0'+(duel?'&mode=duel':wolfMode?'&mode=wolf':''))}
   worker.onmessage=e=>{if(e.data.seed!==seed)return;if(!duel)worker.terminate();done(e.data)}
   worker.onerror=()=>{worker.terminate();worker=null;fallback()};worker.postMessage({seed,hard})
  }catch{setTimeout(fallback,5)}

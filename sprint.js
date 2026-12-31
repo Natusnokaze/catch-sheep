@@ -204,7 +204,7 @@ function tools(){
 function info(stats=false){
  state='info'
  const line=s=> (s?.won||0)+' 胜 / '+(s?.all||0)+' 局'
- ui.innerHTML='<div class="sheet"><h2>'+(stats?'我的战绩':'跟着阳光看')+'</h2>'+(stats?names.map((name,i)=>'<p><b>'+name+'</b><br>第一关　'+line(record[i])+'　最好 '+(record[i]?.best||0)+' / '+(i+1)+'<br>第二关　'+line(longRecord[i])+'　最好 '+(longRecord[i]?.best||0)+' / '+(i+1)+'</p>').join('')+'<small>战绩仅保存在当前浏览器</small>':'<p>选一、二或三只福羊。看清阳光照到了谁，金光消失后继续盯着它。多人可以一人盯一只。</p><p><b>第一关</b>　阳光在第 1、5、9 秒依次落下。找齐本关福羊，自动进入第二关。</p><p><b>第二关</b>　前 3 秒、第 10～15 秒和第 20～25 秒分别出现阳光。最后 10 秒，小心狼！</p><p>进圈后点出目标，顺序不限，再点取消。全部找对就获胜，第二关获胜还能领养当日小羊、保存海报。</p>')+'<br><button class="gold" onclick="sprint.tools()">返回</button></div>'
+ ui.innerHTML='<div class="sheet"><h2>'+(stats?'我的战绩':'跟着阳光看')+'</h2>'+(stats?names.map((name,i)=>'<p><b>'+name+'</b><br>第一关　'+line(record[i])+'　最好 '+(record[i]?.best||0)+' / '+(i+1)+'<br>第二关　'+line(longRecord[i])+'　最好 '+(longRecord[i]?.best||0)+' / '+(i+1)+'</p>').join('')+'<small>战绩仅保存在当前浏览器</small>':'<p>选一、二或三只福羊。看清阳光照到了谁，金光消失后继续盯着它。多人可以一人盯一只。</p><p><b>第一关</b>　阳光在第 1、5、9 秒依次落下。找齐本关福羊，自动进入第二关。</p><p><b>第二关</b>　前 3 秒、第 10～15 秒和第 20～25 秒分别出现阳光。第 45 秒，小心狼！</p><p>进圈后点出目标，顺序不限，再点取消。全部找对就获胜，第二关获胜还能领养当日小羊、保存海报。</p>')+'<br><button class="gold" onclick="sprint.tools()">返回</button></div>'
 }
 function start(level){
  nextRun(level);sounds.stop();sounds.unlock();g=makeRun(level);t=level===1?-1.5:-3;watch=-1;paused=replay=false;rate=1;picks=[];previous=performance.now();state='run';hud()

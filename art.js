@@ -233,34 +233,16 @@ function drawHunter(x,y,rot,beat,k=1){
  C.restore()
 }
 
+// User-approved GIF: eight original transparent, equally registered frames.
+const collieAtlas=new Image();collieAtlas.src='collie-run-v932.png?v=10.0'
 function drawShepherd(x,y,rot,beat){
- C.save();C.translate(x,y);C.rotate(rot);C.scale(.91,.91)
- let gait=Math.sin(beat)
- oval(5,7,15,29,'#15352965')
- // Long black coat, white blaze, ruff, four paws and feathered tail.
- C.save();C.translate(0,13);C.rotate(.33*Math.sin(beat*.5))
- oval(0,10,5,15,shade(-2,1,18,'#4f5656','#182021','#11191b'))
- oval(0,21,4,5,'#edece5');C.restore()
- for(let side of [-1,1]){
-  oval(side*8,-12-side*6*gait,3,8,'#242a2b',side*.18)
-  oval(side*8,-17-side*6*gait,2.7,3.5,'#f5f1e7')
-  oval(side*7,12+side*6*gait,3,8,'#303638',-side*.18)
-  oval(side*7,17+side*6*gait,2.8,3.6,'#f5f1e7')
- }
- oval(0,0,11.5,20,shade(-5,-7,26,'#606669','#303638','#141b1c'))
- oval(0,-8,11,9,shade(-5,-10,14,'#ffffff','#e4e2d8','#b5b8b1'))
- oval(-5,-1,5,10,'#232b2d',-.18)
- oval(4,8,4,6,'#22292c',.3)
- C.translate(0,-15-gait)
- for(let side of [-1,1]){
-  oval(side*8,-2,4,8,'#202728',side*.63)
-  oval(side*8,-4,1.6,3.2,'#777779',side*.63)
- }
- oval(0,-2,8,10,shade(-3,-6,14,'#5d6464','#252b2c','#101718'))
- oval(0,-5,3.8,9,'#f0eee3')
- oval(0,-10,4.6,4.6,'#f8f3e9')
- oval(0,-13,3.2,2.3,'#171c1d')
- for(let side of [-1,1])oval(side*3.8,-7.5,1.2,1,'#a87b43')
+ if(!collieAtlas.complete||!collieAtlas.naturalWidth)return
+ const frame=Math.floor(beat/(22*.08))%8
+ C.save();C.translate(x,y);C.rotate(rot)
+ oval(3,5,10,24,'#15352955')
+ // Original nose points down; rotate by pi to match the existing heading.
+ C.rotate(Math.PI)
+ C.drawImage(collieAtlas,(frame%4)*164,Math.floor(frame/4)*440,164,440,-10.25,-27.5,20.5,55)
  C.restore()
 }
 function trailProp(o){

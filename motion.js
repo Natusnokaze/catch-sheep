@@ -11,7 +11,7 @@ function distance(t,trail=false){
  if(trail&&wolfMode){
   // Same cruise speed; brief 45s acceleration, then return to cruise before the pens.
   let a=clamp(t-45,0,2),b=clamp(t-49,0,6)
-  return span*t+16*a*a+64*clamp(t-47,0,2)+64*b-64*b*b/12-span*Math.max(t-57,0)**2/6
+  return span*t+8*a*a+32*clamp(t-47,0,2)+32*b-32*b*b/12-span*Math.max(t-57,0)**2/6
  }
  if(wolfMode){
   // Integrate an acceleration ramp followed by three seconds of braking.
@@ -133,8 +133,82 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
   arrivals.push({f:Math.round((at+j*duration/(n-1))*hz),side,at,j,n})
  }
  let arrival=0
+ // Persistent independent route intentions, seeded separately from births and map.
+ // Neither trajectory decisions nor collision avoidance know which sheep will be selected.
+ const routeRng=random(runSeed^0x95a8e7),weaveRng=random(runSeed^0x9511c3),crossLog=[]
+ const region=(x,c,w)=>clamp(Math.floor((x-c+w)/(2*w)*5),0,4)
+ const routeGain=1.0, panicGain=1.0, avoidanceGain=.78
+ function plan(b,t,f,s,z,lane,w){
+  if(!b.routeAt)b.routeAt=Math.max(2.2,b.born+2.12)+routeRng()*2
+  if(t>=b.routeAt&&t<53){
+   if(b.routeEvent)b.routeEvent.end=f-1
+   const start=region(b.x,lane,w),options=[]
+   for(let j=0;j<5;j++)if(Math.abs(j-start)>=2&&Math.abs(j-start)<=3)options.push(j)
+   let goal=routeRng()<.15||!options.length?start:options[Math.floor(routeRng()*options.length)]
+   // Normal route: half of the long traverse, preserving independent intent.
+   const fraction=t>=45&&t<49?1:.5
+   const actual=goal===start?start:start+(goal-start)*fraction
+   goal=clamp(Math.round(actual),0,4)
+   const duration=2+routeRng()*1.65
+   b.routeAt=t+duration;b.routeGoal=actual;b.routeLong=actual!==start
+   b.routeEvent={id:b.id,start,goal,f,end:Math.round((t+duration)*hz)-1}
+   crossLog.push(b.routeEvent)
+   b.lanePace=(routeRng()-.5)*275;b.routePhase=routeRng()*Math.PI*2
+   b.turnHand=routeRng()<.5?-1:1
+  }
+  return b.routeGoal===undefined?b.x:lane+w*(-.8+b.routeGoal*.4)
+ }
+ // Predict immediate path intersections using the previous frame. Steering is tangential
+ // and bounded; the final separation solver remains in force for all sheep and terrain.
+ function avoid(b,vx,vy,near,goalX,panic){
+  let ax=0,ay=0,brake=0,closest=null,closestDist=Infinity
+  for(let q of near){
+   const dx=q.x-b.snapX,dy=q.y-b.snapY,rx=vx-q.vx,ry=vy-q.vy,dd=dx*dx+dy*dy
+   if(dd<closestDist&&dd<43*43){closestDist=dd;closest={dx,dy,rx,ry}}
+   const rel=rx*rx+ry*ry,hit=clamp((dx*rx+dy*ry)/Math.max(1,rel),0,.32)
+   const px=dx-rx*hit,py=dy-ry*hit,miss=Math.hypot(px,py*.865)
+   if(miss>27||dx*rx+dy*ry<=0||dd>68*68)continue
+   const k=avoidanceGain*ease((27-miss)/16)*ease((.36-hit)/.25)
+   // If traversing, preserve the lateral intention and choose the available fore/aft gap.
+   if(Math.abs(goalX-b.snapX)>24){
+    const turn=Math.abs(dy)>3?-Math.sign(dy):b.turnHand||1
+    ay+=turn*115*k
+    if(Math.abs(dy)<12)brake=Math.max(brake,.08*k)
+   }else{
+    ax-=Math.sign(dx||b.turnHand||1)*52*k
+    ay-=Math.sign(dy||1)*48*k
+    brake=Math.max(brake,.16*k)
+   }
+  }
+  if(closest){
+   const {dx,dy,rx,ry}=closest,d=Math.sqrt(closestDist)
+   if(d>0&&dx*rx+dy*ry> -920){
+    // Pick a tangential passing side that progresses toward the destination.
+    // Reciprocal tangent: both sheep choose their current passing side using relative velocity.
+    const cross=dx*ry-dy*rx
+    let hand=Math.abs(cross)>280?Math.sign(cross):Math.sign(-dy*(goalX-b.snapX))||b.turnHand||1
+    if(panic)hand=Math.sign(cross)||b.turnHand||1
+    const k=ease((43-d)/14)*(panic?1:.92)
+    ax+=-dy/d*hand*(panic?190:128)*k
+    ay+=dx/d*hand*(panic?210:148)*k
+   }
+  }
+  return [vx*(1-brake)+clamp(ax,-145,145),vy+clamp(ay,-185,185)]
+ }
  function add(t,x,y,side){
   let bird={dodgeX:0.1,dodgeY:0.1,gx:0.1,gy:0.1,fear:0.0,alarm:0.0,bank:0,merge:0.0,lastX:x,lastY:y,stride:0.0,until:0.0,cruise:0,slot:0,x0:0.0,y0:0.0,x,y,vx:-side*67,vy:r()*35-18,side,born:t,angle:0,next:t+.3+r()*1.4,tx:x-center,ty:y,phase:r()*6,pace:r()*1.1+.75}
+  if(trail&&side){
+   // Choose a clear offscreen entry slot rather than resolving born-on-top by a visible jump.
+   const available=(x,y)=>flock.every(q=>Math.hypot(x-q.x,(y-q.y)*.865)>=24.2)
+   if(!available(x,y)){
+    let done=false
+    for(let offset=1;offset<=6&&!done;offset++)for(let dy of [offset*28,-offset*28]){
+     if(available(x,y+dy)){bird.y=bird.lastY=y+dy;done=true;break}
+    }
+    if(!done){for(let offset=1;offset<=8;offset++)if(available(x+side*offset*25,y)){bird.x=bird.lastX=x+side*offset*25;break}}
+   }
+  }
+  if(trail){bird.id=flock.length;bird.panicDelay=routeRng()*.8;bird.panicType=routeRng();bird.panicHand=routeRng()<.5?-1:1;bird.routePhase=routeRng()*6;}
   flock.push(bird)
  }
  ;[[-30,29],[20,40],[-3,0],[33,-22],[-26,-41]].forEach(([x,y])=>add(0,center+x,y,0))
@@ -157,7 +231,14 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
   const dog=trail&&t>=53&&t<56.65?shepherd(t,sign):null
   if(wolfMode&&t<57)flockMotion(flock,t)
   const dash=duel?(.5-.5*Math.cos(t*2.94+Math.sin(t*3.7)))*ease(t/8):0
-  if((duel||trail&&t>=38&&t<55)&&t<57)closePasses(flock,t)
+  if((duel||trail&&t>=2&&t<55)&&t<57)closePasses(flock,t)
+  if(trail&&hard){
+   for(const b of flock){b.snapX=b.x;b.snapY=b.y;b.snapVx=b.vx;b.snapVy=b.vy}
+   for(const b of flock){
+    b.near=[]
+    for(const q of flock){if(q===b)continue;let x=q.snapX-b.snapX,y=q.snapY-b.snapY;if(x*x+y*y<68*68)b.near.push({x:q.snapX,y:q.snapY,vx:q.snapVx,vy:q.snapVy})}
+   }
+  }
   if(f===homeRun*hz){assignments(flock);for(let b of flock){b.x0=b.x;b.y0=b.y}}
   for(let b of flock){
    b.lastX=b.x;b.lastY=b.y
@@ -178,11 +259,11 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
      }
      let strength=.66+.34*ease((t-2)/11)
      let surge=trail?ease((t-45)/1.2)*ease((50-t)/2):Math.max(...[15,35,50,54].map(mark=>ease(1-Math.abs(t-mark)/2.3)))
-     let speed=b.cruise*strength*(1+.33*surge)
+     let speed=b.cruise*strength*(1+(trail?.12:.33)*surge)
      let push=Math.sin(t*2.48+b.phase)
      vx=b.tx*speed+28*push
      vy=b.ty*speed+23*Math.cos(t*3.6+b.phase)
-     let turbulence=.48+.4*surge
+     let turbulence=trail?.20:.48+.4*surge
      // Bands of runners cross diagonally in opposite directions.
      vx+=turbulence*110*Math.sin(y/48+t*1.58)
      vy+=turbulence*106*Math.sin(x/43-t*2.05)
@@ -210,15 +291,15 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
      // Keep the entire pack moving with the bend and shorten the inside stride.
      let road=(path(s+b.y+32)-path(s+b.y-32))/64
      let curve=(path(s+b.y+64)-2*lane+path(s+b.y-64))/4096
-     let draft=.12+.1*Math.sin(t*1.67+b.phase)
+     let draft=trail?(t>=45&&t<49?0:.045+.035*Math.sin(t*1.67+b.phase)):.12+.1*Math.sin(t*1.67+b.phase)
      vx=mix(vx,b.gx,draft)+road*128
      vy=mix(vy,b.gy,draft)-clamp(curve*x*119,-62,62)
      if(trail&&t>27.8&&t<34){
       let pond=boulders[0],front=pond.y-pond.ry-(s+b.y)
-      if(front<355&&front>-2*pond.ry-15){
+      if(front<410&&front>-2*pond.ry-15){
        if(!b.bank)b.bank=Math.sign(b.x-pond.x)||1
        const bankX=pond.x+b.bank*(pond.r+42)
-       vx=mix(vx,clamp((bankX-b.x)*2.6,-172,172),.79*ease((355-front)/175))
+       vx=mix(vx,clamp((bankX-b.x)*2.6,-172,172),.90*ease((410-front)/190))
       }
      }
      if(trail&&t>32&&t<35.5&&b.bank&&s+b.y>boulders[0].y+boulders[0].ry+32){
@@ -258,6 +339,37 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
       vx+=104*drift
       vy+=87*Math.sin((b.x/54)-t*2.13)
      }
+     if(trail&&age>2.1&&t<53){
+      const destination=plan(b,t,f,s,z,lane,w),dx=destination-b.x
+      const cross=b.routeLong?routeGain:routeGain*.60
+      const heading=clamp(dx*3.8,-211,211)
+      // The chosen lateral lane persists despite a temporary yielding manoeuvre.
+      let intent=cross*.82
+      const pond=boulders[0],front=pond.y-pond.ry-(s+b.y)
+      if(front<350&&front>-2*pond.ry-35)intent*=.12
+      vx=mix(vx,heading,intent)+road*65
+      const baseY=(b.lanePace||0)+122*Math.sin(t*(3.75+1.1*Math.sin(b.phase)) +b.routePhase)
+      vy=mix(vy,baseY,.90)
+      if(Math.abs(b.y)>H*.75)vy=mix(vy,-Math.sign(b.y)*132,ease((Math.abs(b.y)/H-.75)/.24))
+      if(t>=45&&t<53){
+       const u=t-45-b.panicDelay
+       if(u>=0){
+        const strength=panicGain*ease(u/.20)*(1-ease((t-49)/4))
+        const type=b.panicType
+        let sign=type<.3?-1:type<.6?1:b.panicHand
+        // Staggered initial escape, then traverse back toward available gaps rather than pile on walls.
+        if(!b.panicStart){b.panicStart=t;b.panicDir=sign}
+        if(Math.abs(b.x-lane)>w*.73&&Math.sign(b.x-lane)===b.panicDir)b.panicDir*=-1
+        if(type>=.9&&u>1.05&&u<1.42&&!b.doubleTurn){b.panicDir*=-1;b.doubleTurn=true}
+        let px=b.panicDir*(type<.6?211:type<.8?70:type<.9?84:211)
+        let py=type<.6?60+108*Math.sin(b.routePhase):type<.8?208:type<.9?-132:97
+        // After initial reflex, use independent alternating longitudinal gaps, not a pack-wide direction.
+        if(u>.65){let p=Math.sin(u*(3.7+1.3*Math.sin(b.phase))+b.routePhase);py=mix(py,p*(p>0?218:138),.93)}
+        if(Math.abs(b.y)>H*.77)py=mix(py,-Math.sign(b.y)*138,ease((Math.abs(b.y)/H-.77)/.23))
+        vx=mix(vx,px,clamp(strength*.87));vy=mix(vy,py,clamp(strength*.89))
+       }
+      }
+     }
      if(trail&&b.side&&age<2.05){
       // Keep incoming diagonal momentum until past the center of the pack.
       let front=boulders[0].y-boulders[0].ry-(s+b.y)
@@ -274,7 +386,7 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
      if(wolf){
       let dx=b.x-wolf.x,dy=b.y-wolf.y,dist=Math.hypot(dx,dy)
       b.alarm=Math.max(b.fear,ease((217-dist)/160))
-      let alarmScale=trail?(1-.78*ease((t-49)/4))*ease((56-t)/2):1
+      let alarmScale=trail?(t<53?.23*ease((175-dist)/105):.22)*ease((56-t)/2):1
       vx+=b.alarm*231*clamp(dx/60,-1,1)*alarmScale
       vy+=b.alarm*116*clamp((dy+49)/70,.15,1)*alarmScale
       if(dist<70)vx+=(Math.sign(dx)||1)*156*alarmScale
@@ -315,14 +427,134 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
       vx=mix(vx,clamp((desired-dist)*3,-182,182),weight)
      }else if(!trail&&ahead<180&&ahead>0&&Math.abs(dist)<o.r+27)vx+=Math.sign(dist||1)*(1-ahead/180)*106
     }
+    if(trail&&hard&&age>2.1&&t<53){
+     const destination=b.routeGoal===undefined?b.x:lane+w*(-.8+b.routeGoal*.4)
+     if(t>=5&&t<45){
+      if(!b.weaveAt)b.weaveAt=t+.25+weaveRng()*1.2
+      if(t>=b.weaveAt){
+       b.weaveAt=t+.9+weaveRng()*1.5
+       const close=b.near.filter(q=>Math.hypot(q.x-b.snapX,q.y-b.snapY)<61)
+       if(close.length>=2){
+        // Short local passes: find the freer lateral shoulder, or yield and let
+        // the runners behind pass through. No fixed groups or target information.
+        const left=close.filter(q=>q.x<b.snapX).length,right=close.length-left
+        const side=left===right?(weaveRng()<.5?-1:1):left<right?-1:1
+        const behind=close.some(q=>q.y<b.snapY-9&&b.snapY-q.y<41&&Math.abs(q.x-b.snapX)<28)
+        b.weave={start:t,end:t+.55+weaveRng()*.43,side,brake:behind&&weaveRng()<.54}
+       }
+      }
+      const e=b.weave
+      if(e&&t<e.end){
+       const env=ease((t-e.start)/.17)*ease((e.end-t)/.23)
+       if(e.brake){vy=mix(vy,-105,env*.62);vx=mix(vx,e.side*96,env*.32)}
+       else{vx=mix(vx,e.side*135,env*.48);vy=mix(vy,(b.turnHand||1)*114,env*.42)}
+      }
+     }
+     const cap=Math.hypot(vx,vy),gain=t>=45&&t<49?.76:.56
+     // Turning rather than purely boosting lateral speed.
+     vx+=clamp(b.dodgeX*gain,-60,60);vy+=clamp(b.dodgeY*gain,-90,90)
+     const shrink=Math.max(1,Math.hypot(vx,vy)/Math.max(cap,55));vx/=shrink;vy/=shrink
+     ;[vx,vy]=avoid(b,vx,vy,b.near,destination,t>=45&&t<49)
+     const magnitude=Math.hypot(vx,vy),limit=t>=45&&t<49?224:196
+     const m=Math.max(1,magnitude/limit);vx/=m;vy/=m
+     vx=clamp(vx,-211,211);vy=clamp(vy,t>=52?-190:-138,218)
+    }
     b.vx+=(duel?.218:hard?.22:.106)*(vx-b.vx);b.vy+=(duel?.201:hard?.2:.096)*(vy-b.vy)
     if(hard){let max=duel?324:211;b.vx=clamp(b.vx,-max,max)}
     b.x+=step*b.vx;b.y+=step*b.vy
    }
   }
+  // Trail-only solver: advance in small steps, project all constraints together.
+  // The previous solver changed y again after projecting rocks, and pushed dogs/wolves
+  // horizontally in one jump. Resolve the moving boundary and pair constraints jointly.
+  if(trail&&t<homeRun){
+   const sub=2,sep=23.6,aspect=.865,maxStep=22
+   for(const b of flock){
+    b.wantX=b.x-b.lastX;b.wantY=b.y-b.lastY;b.x=b.lastX;b.y=b.lastY
+   }
+   function pushEllipse(b,ox,oy,rx,ry){
+    let x=b.x-ox,y=b.y-oy;if(Math.abs(x)>=rx||Math.abs(y)>=ry)return 0;let r=x*x/(rx*rx)+y*y/(ry*ry)
+    if(r>=1)return 0
+    if(r<1e-8){x=(b.lastX-ox)||1;y=b.lastY-oy;r=x*x/(rx*rx)+y*y/(ry*ry)}
+    // Bounded normal projection; a shallow encounter follows the curved boundary.
+    let nx=x/(rx*rx),ny=y/(ry*ry),n2=nx*nx+ny*ny||1e-8
+    let k=Math.min((1-r)/(2*n2),6/Math.sqrt(n2))
+    b.x+=nx*k;b.y+=ny*k
+    return Math.hypot(nx*k,ny*k)
+   }
+   for(let substep=1;substep<=sub;substep++){
+    let tt=Math.max(0,t-(1-substep/sub)*step),ss=distance(tt,true),zz=zoom(tt),HH=230/zz,cc=path(ss)
+    let ww=tt>=45&&tt<57?hunter(tt,sign,true):null,dd=tt>=53&&tt<56.65?shepherd(tt,sign):null
+    for(const b of flock){b.x+=b.wantX/sub;b.y+=b.wantY/sub}
+    let maxDisp=maxStep*substep/sub
+    let passLimit=22
+    for(let pass=0;pass<passLimit;pass++){
+     let error=0
+     // Alternate iteration order to avoid pushing one runner persistently into a boundary.
+     const reverse=(pass&1)!==0
+     for(let ii=0;ii<flock.length;ii++){
+      let i=reverse?flock.length-1-ii:ii,b=flock[i]
+      for(let jj=0;jj<ii;jj++){
+       let j=reverse?flock.length-1-jj:jj,q=flock[j],dx=b.x-q.x,dy=(b.y-q.y)*aspect
+       if(Math.abs(dx)>=sep||Math.abs(dy)>=sep)continue
+       let d2=dx*dx+dy*dy;if(d2>=sep*sep)continue;let d=Math.sqrt(d2)
+       if(d<1e-5){dx=(b.lastX-q.lastX)||1;dy=(b.lastY-q.lastY)*aspect;d=Math.hypot(dx,dy)||1}
+       let k=Math.min(.502*(sep-d),3.5)/d
+       b.x+=dx*k;b.y+=dy*k/aspect;q.x-=dx*k;q.y-=dy*k/aspect
+       // A nearly horizontal contact pinned against a screen edge has no
+       // usable separating normal. Resolve along the open, inward tangent
+       // instead of repeatedly pushing both runners into the same wall.
+       if(pass>=22&&d<22&&Math.abs(dy)<10&&
+          (Math.max(b.y,q.y)<-HH+12||Math.min(b.y,q.y)>HH-12)){
+        const inward=b.y+q.y<0?1:-1
+        // Pick the runner with an unobstructed tangent. The other may be
+        // pinned by a tree as well as the screen edge.
+        const score=a=>{
+         const y=a.y+inward*12,x=a.x
+         let clear=30
+         for(const o of boulders){
+          if(o.kind||o.water)continue
+          clear=Math.min(clear,Math.hypot(x-o.x,y+ss-o.y)-o.r-18)
+         }
+         return clear+.03*inward*a.y
+        }
+        const a=score(b)>score(q)?b:q
+        a.y+=inward*Math.min(3.5,Math.max(0,Math.sqrt(Math.max(0,sep*sep-dx*dx))/aspect-Math.abs(b.y-q.y)))
+       }
+       error=Math.max(error,sep-d)
+      }
+      // Obstacles use the actual interpolated scene positions.
+      for(let o of boulders){
+       if(o.kind){let x=b.x,y=b.y;deflect(b,o,ss);error=Math.max(error,Math.hypot(b.x-x,b.y-y));continue}
+       if(o.water)error=Math.max(error,pushEllipse(b,o.x,o.y-ss,o.r+14,o.ry+15))
+       else error=Math.max(error,pushEllipse(b,o.x,o.y-ss,o.r+18,o.r+18))
+      }
+      if(dd)error=Math.max(error,pushEllipse(b,dd.x,dd.y,27,44))
+      if(ww)error=Math.max(error,pushEllipse(b,ww.x,ww.y,31,49))
+      // Include lane constraints and per-frame continuous displacement in each iteration.
+      const oldx=b.x,oldy=b.y,grow=b.side?Math.max(0,1-(tt-b.born)/2.1)*155:0
+      b.y=clamp(b.y,-HH-grow,HH+grow)
+      // Permit a limited backward lane adjustment if collision avoidance requires it.
+      // Still bound total motion; no after-the-fact clipping into terrain.
+      b.y=Math.max(b.lastY-8*substep/sub,b.y)
+      let c=path(ss+b.y),w=width(ss+b.y)-14
+      b.x=clamp(b.x,Math.max(c-w,cc-196/zz+15)-grow,Math.min(c+w,cc+196/zz-15)+grow)
+      let dx=b.x-b.lastX,dy=b.y-b.lastY,d=Math.hypot(dx,dy)
+      if(d>maxDisp){b.x=b.lastX+dx*maxDisp/d;b.y=b.lastY+dy*maxDisp/d}
+      error=Math.max(error,Math.hypot(b.x-oldx,b.y-oldy))
+     }
+     if(error<.09&&pass>=3)break
+     // The normal solver is unchanged in every safe frame. Only a deeply
+     // unresolved final contact gets a bounded tangential recovery pass.
+     if(substep===sub&&pass===21&&flock.some((a,i)=>flock.slice(0,i).some(b=>Math.hypot(a.x-b.x,(a.y-b.y)*aspect)<18)))passLimit=44
+    }
+   }
+   // Persist achieved rather than blocked velocity, so following frames do not repeat a penetrating command.
+   for(const b of flock){const dx=(b.x-b.lastX)*hz,dy=(b.y-b.lastY)*hz;b.vx=mix(b.vx,clamp(dx,-211,211),.18);b.vy=mix(b.vy,clamp(dy,-190,218),.18)}
+  }else{
   // Elliptical separation, walls and rocks in the same world as the ground.
   let sep=duel?19.5:wolfMode?23.6:hard?24:26,aspect=hard?.865:.79
-  for(let pass=0;pass<(trail?12:wolfMode?9:hard?8:6);pass++){
+  for(let pass=0;pass<(trail?14:wolfMode?9:hard?8:6);pass++){
    for(let i=0;i<flock.length;i++){
     let b=flock[i]
     for(let j=0;j<i;j++){
@@ -388,6 +620,7 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
     if(Math.abs(dx)<reach)b.x=dog.x+(Math.sign(dx)||1)*reach
    }
   }
+  }
   let frame=new Float32Array(flock.length*3)
   flock.forEach((b,i)=>{
    b.angle=mix(b.angle,clamp(Math.atan2((b.x-b.lastX)*hz,Math.max(45,span+(b.y-b.lastY)*hz)),-.9,.9),.26)
@@ -395,7 +628,7 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
   })
   frames.push(frame)
  }
- return {frames,slots:flock.map(b=>b.slot),flock,path,width,boulders}
+ return {frames,slots:flock.map(b=>b.slot),flock,path,width,boulders,crossLog}
 }
 
 // Keep heading through a gap or veer along a neighbour's shoulder.
@@ -445,4 +678,42 @@ function rankRace(frames,path){
   }
   return {id,events,risk,min}
  }).sort((a,b)=>b.risk-a.risk)
+}
+
+
+// Evaluate the five initial sheep, without changing any trajectory.
+function rankTrial(w){
+ const scores=[]
+ for(let id=0;id<5;id++){
+  let i=id*3,score=0,contacts=0,last=-100,chain=0,minStart=Infinity,margin=Infinity,unsafe=0,prevAngle=0
+  for(let f=3;f<57*hz-6;f+=3){
+   let t=f/hz,a=w.frames[f],p=w.frames[f-3],n=w.frames[f+6],x=a[i],y=a[i+1],z=zoom(t)
+   let dx=x-p[i],dy=y-p[i+1],near=0,cross=0,closest=Infinity,swap=0,pass=0
+   const ex=x+dx*2,ey=y+dy*2,miss=Math.hypot(ex-n[i],ey-n[i+1])
+   const old=w.frames[Math.max(0,f-9)],before=Math.hypot(p[i]-old[i],p[i+1]-old[i+1]+span*.2)/2
+   const current=Math.hypot(dx,dy+span*.1)
+   for(let j=0;j<a.length;j+=3)if(j!==i){
+    let d=Math.hypot(x-a[j],(y-a[j+1])*.865)
+    closest=Math.min(closest,d)
+    if(d<42){near++;if(j<p.length){
+     let px=p[i]-p[j],py=p[i+1]-p[j+1],nx=n[i]-n[j],ny=n[i+1]-n[j+1]
+     let turn=Math.abs(Math.atan2(px*ny-py*nx,px*nx+py*ny))
+     if(turn>.30&&d<34)cross++
+     if(d<42&&j<n.length&&miss>9&&Math.hypot(ex-n[j],ey-n[j+1])+5<miss)swap++
+     if(d<40&&before>8&&current<before*.58&&py>0&&ny<0)pass++
+    }}
+   }
+   if(t<3){minStart=Math.min(minStart,closest);margin=Math.min(margin,200-Math.abs(x-w.path(distance(t,true)))*z,252-Math.abs(y)*z);continue}
+   if(closest<10||Math.hypot(dx,dy)>75)unsafe++
+   if(t<10||t>55)continue
+   let angle=Math.atan2(dx,dy+span*.1),change=Math.abs(Math.atan2(Math.sin(angle-prevAngle),Math.cos(angle-prevAngle)));prevAngle=angle
+   if(near>=3)score+=.09*(near-2)
+   if((cross||swap||pass)&&f-last>=9){
+    chain=f-last<42?chain+1:0;last=f;contacts++;
+    score+=(1+Math.min(3,cross)*.35+Math.min(4,chain)*.52+change*.55+Math.min(2,swap)*1.8+Math.min(2,pass)*1.6)*(t>=45?1.5:1)
+   }
+  }
+  scores.push({id,score,contacts,minStart,margin,unsafe})
+ }
+ return scores.sort((a,b)=>b.score-a.score)
 }

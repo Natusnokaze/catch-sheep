@@ -2,8 +2,8 @@ const sounds=(()=>{
  let enabled=true,music=true,ctx,bus,loop,score,howled=false,barked=0,cues={},promises={},duckUntil=0
  const fx=new Set()
  try{enabled=localStorage.wolfSound!=='off';music=localStorage.meadowMusic!=='off'}catch{}
- for(let name of ['meadow',...(wolfMode?['howl','baa','gallop']:[]),...(sunMode?['bell']:[])]){
-  promises[name]=fetch(name+'.mp3').then(r=>r.arrayBuffer()).catch(()=>null)
+ for(let name of ['meadow',...(wolfMode?['howl','baa','gallop']:[]),...(sunMode?['bell','collie-barks']:[])]){
+  promises[name]=fetch(name+'.mp3'+(name==='collie-barks'?'?v=10.0':'')).then(r=>r.arrayBuffer()).catch(()=>null)
  }
  function unlock(){
   if(!enabled&&!music)return
@@ -11,17 +11,6 @@ const sounds=(()=>{
    if(!ctx){
     ctx=new(window.AudioContext||window.webkitAudioContext)()
     bus=ctx.createGain();bus.connect(ctx.destination);bus.gain.value=.66
-    // Short original dog-bark sound effect, no extra music/resource download.
-    if(sunMode){
-     const sample=ctx.createBuffer(1,Math.round(ctx.sampleRate*.29),ctx.sampleRate),data=sample.getChannelData(0)
-     let n=0,f=0,noise=random(94073)
-     for(let i=0;i<data.length;i++){
-      let t=i/ctx.sampleRate,env=Math.min(1,t/.012)*Math.exp(-t*12)
-      n=.72*n+.28*(noise()*2-1);f+=2*Math.PI*(238-260*t+28*Math.sin(t*47))/ctx.sampleRate
-      data[i]=.78*env*Math.tanh(2.1*(.56*Math.sin(f)+.25*Math.sin(2*f)+.15*Math.sin(4*f)+1.45*n))
-     }
-     cues.bark=sample
-    }
     for(let name in promises)promises[name].then(b=>{if(b)ctx.decodeAudioData(b,d=>cues[name]=d,()=>{})})
    }
    if(ctx.state!=='running')ctx.resume().catch(()=>{})
@@ -61,8 +50,9 @@ const sounds=(()=>{
     loop.source.playbackRate.value=.86+.17*t/60+.35*(trail?boost:ease((t-50)/1.5))
    }
    if(!howled&&t>=wolfAt&&t<wolfAt+1){duck(1.65);play('howl',1.05);howled=true}
-   if(trail&&t>=53&&t<53.55&&barked===0){play('bark',.82);barked=1}
-   if(trail&&t>=53.55&&t<54.1&&barked<2){play('bark',.88);barked=2}
+   if(trail&&!barked&&t>=53&&t<54.4&&cues['collie-barks']){
+    if(play('collie-barks',.86)){barked=1;duck(1.34)}
+   }
   }
   if(!music)return
   // First-level rounds take one short phrase. Full rounds follow the clock.

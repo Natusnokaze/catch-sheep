@@ -9,7 +9,7 @@ function festivalHelp(){
  mode='help'
  modal('阳光落在哪只羊身上？',`<p>选择一只、两只或三只。可以一个人玩，也可以分工，按阳光出现的顺序各盯一只。</p>
  <p><b>一羊来富</b>　开跑后前 3 秒<br><b>二羊临春</b>　第 10～15 秒<br><b>三羊开泰</b>　第 20～25 秒</p>
- <p>听见叮声，就跟着阳光看。被照亮的小羊会变回白色，最后 10 秒狼会追上来。</p>
+ <p>听见叮声，就跟着阳光看。被照亮的小羊会变回白色，第 45 秒狼会追上来。</p>
  <p>60 秒后点出对应数量的小羊，再点一次可取消。顺序不限，全部正确即可保存海报。每天首次成功可领养当天的小羊。</p>
  <button class="play fPlay" onclick="start()">${level===1?'独自出发':'一起出发'}</button><button class="simple" onclick="home()">回首页</button>`)
 }
@@ -19,6 +19,12 @@ function routePoint(w,id,t){
  return {x:mix(p[i],q[i],f-k),y:-mix(p[i+1],q[i+1],f-k),angle:mix(p[i+2],q[i+2],f-k)}
 }
 function planLights(w,n,rng=Math.random){
+ if(w.trail&&n===1){
+  const ranked=rankTrial(w),valid=ranked.filter(a=>a.unsafe===0&&a.minStart>=18&&a.margin>=12)
+  const pool=(valid.length?valid:ranked.filter(a=>a.unsafe===0)).slice(0,2)
+  if(pool.length){let id=pool[Math.floor(rng()*pool.length)].id
+   return [{id,from:0,hit:1.47,word:blessings[0],slot:w.slots[id],rang:false}]}
+ }
  let events=[]
  for(let a=0;a<n;a++){
   let from=a?10*a+rng()*2:0, candidates=[]
