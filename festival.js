@@ -59,7 +59,7 @@ function newSunRound(){
 }
 function sunHint(){
  if(clock<0)return (world.third?'第三关':'第二关')+' · '+(level>1?'各盯一只　':'准备接福　')+'<b>'+Math.ceil(-clock)+'</b>'
- if(world.third&&((clock>=43&&clock<44.5)||(clock>=47&&clock<48.5)))return clock<47?'狼来了！':'第二只狼来了！'
+ if(world.third&&clock>=47&&clock<48.5)return '六狼围猎！';if(world.third&&clock>=51&&clock<52.3)return '六犬救场！'
  if(!world.third&&clock>=(world.trail?45:50)&&clock<(world.trail?46.5:51.5))return '狼来了！'
  if(clock>=57)return '等羊群停稳，再选小羊'
  let n=lights.filter(l=>l.hit<=clock).length
@@ -165,10 +165,10 @@ function sunTrail(t,z,cx){
  }
  C.restore()
 }
-const chapters=[0,39,44.4,49.5],thirdChapters=[0,10,20,43]
+const chapters=[0,39,44.4,49.5],thirdChapters=[0,13,31,47]
 function sunReplayBar(){
  let div=document.createElement('div');div.className='sunReplay'
- if(world.third&&level===1)div.innerHTML=['开场','岩石','分岔','双狼'].map((name,i)=>'<button onclick="sunSeek('+i+')">'+name+'</button>').join('')
+ if(world.third&&level===1)div.innerHTML=['开场','鹿群','追逐','六狼'].map((name,i)=>'<button onclick="sunSeek('+i+')">'+name+'</button>').join('')
  else if(level===1)div.innerHTML=['开场','草堆','栅栏','倒木'].map((name,i)=>'<button onclick="sunSeek('+i+')">'+name+'</button>').join('')
  else div.innerHTML='<button onclick="sunSeek(-1)">全部</button>'+lights.map((l,i)=>'<button onclick="sunSeek('+i+')">第'+(i+1)+'只</button>').join('')
  layer.append(div);sunReplayTime(clock)
@@ -239,12 +239,11 @@ function teamMessage(found,total){
  if(found===2)return '两份福气到家了，还差一只！'
  return total===2?'一份福气到家了，还差一只！':'第一份福气到家了，还有两只！'
 }
-const challengeButton=()=>'<button class="thirdChallenge" onclick="beginThird()">挑战第三关 · 128只羊</button>'
 function sunResult(){
  clock=60;mode='result';replay=false;replayIndex=-1
  let ok=hits===level
  layer.innerHTML=`<div class="fade dark"></div><div class="fOutcome"><strong>${ok?blessings[level-1]+(world.third?' · 金色典藏':' · 全部找回！'):teamMessage(hits,level)}</strong><div>阳光落在 ${answers.map(i=>i+1).join('、')} 号</div><small>${ok?(saved?'今日小羊「'+herd[activeDate].name+'」已在牧场':'本次记录未能保存，请先存下海报'):(level>1?'下局换个顺序，每人认领一粒阳光':'绿色选对　<i>金色漏选</i>　红色选错')}</small></div>
- <div class="actions"><button aria-label="首页" onclick="home()">${icon('back')}</button><button onclick="start(true)">回放</button>${ok?'<button onclick="showPoster(false)">晒海报</button>':'<button onclick="start(true,48)">看追逐</button>'}<button class="play" onclick="start()">${world.third?'重试第三关':'再来一局'}</button></div>${ok&&!world.third?challengeButton():''}`
+ <div class="actions"><button aria-label="首页" onclick="home()">${icon('back')}</button><button onclick="start(true)">回放</button>${ok?'<button onclick="showPoster(false)">晒海报</button>':'<button onclick="start(true,48)">看追逐</button>'}<button class="play" onclick="start()">${world.third?'重试第三关':'再来一局'}</button></div>`
 }
 function sunRise(now){
  let t=now-winAt
@@ -256,16 +255,17 @@ function sunRise(now){
   let x=mix(p.x,0,a)+35*(i-(level-1)/2)*Math.sin(a*Math.PI),y=mix(-p.y,-92,a)
   if(a<1)sunDisc(x,y,8+6*a,t)
  }
- let a=ease((t-1.55)/1.1)
+ let a=world.third?ease((t-1.55)/1.1):ease(t/.28)
  if(a>0){
   C.globalAlpha=a;sunDisc(0,-92,51*a,t)
   for(let i=0;i<44;i++)star(181*Math.sin(764*i),260*Math.cos(653*i-t*.21),2.5+2*Math.cos(i+t*5),'#ffda7c')
   C.textAlign='center';C.font='700 53px '+springType;C.fillStyle='#ffdc82';C.fillText(blessings[level-1],0,40)
   C.font='600 18px system-ui';C.fillStyle='#fff8d7';C.fillText(['一缕阳光，财源广进','两缕阳光，双喜临门','三缕阳光，三份福气'][level-1],0,93)
-  C.fillText('愿新的一年，阖家安康，万事顺遂',0,134)
+  C.fillText(world.third?'愿新的一年，阖家安康，万事顺遂':'第二关通过 · 即将挑战第三关',0,134)
  }
  C.restore()
- if(t>=4.6){sunResult();showPoster(false)}
+ if(!world.third&&t>=2){beginThird();return}
+ if(world.third&&t>=4.6){sunResult();showPoster(false)}
 }
 // A local, portrait-format keepsake. No image leaves the browser.
 function poster(data){
@@ -343,6 +343,6 @@ function showPoster(old,gold=false){
  if(!data)return
  let picture=poster(data).toDataURL('image/png')
  mode='poster'
- layer.innerHTML=`<div class="posterBackdrop"><img alt="${blessings[data.n-1]}${data.third?'金色典藏':'成就'}海报"><p>长按图片可保存到相册</p><div><button onclick="${old?'home()':'sunResult()'}">${old?'回首页':'看结果'}</button><a download="${blessings[data.n-1]}${data.third?'-金色典藏':''}-${data.day}.png">保存海报</a>${old?'':data.third?'<button onclick="home()">回首页</button>':'<button onclick="start()">再来一局</button>'}</div>${!old&&!data.third?challengeButton():''}${old&&goldHistoryCard&&!gold?'<button onclick="showPoster(true,true)">金色典藏</button>':''}${old&&gold&&historyCard?'<button onclick="showPoster(true)">普通纪念卡</button>':''}</div>`
+ layer.innerHTML=`<div class="posterBackdrop"><img alt="${blessings[data.n-1]}${data.third?'金色典藏':'成就'}海报"><p>长按图片可保存到相册</p><div><button onclick="${old?'home()':'sunResult()'}">${old?'回首页':'看结果'}</button><a download="${blessings[data.n-1]}${data.third?'-金色典藏':''}-${data.day}.png">保存海报</a>${old?'':data.third?'<button onclick="home()">回首页</button>':'<button onclick="start()">再来一局</button>'}</div>${old&&goldHistoryCard&&!gold?'<button onclick="showPoster(true,true)">金色典藏</button>':''}${old&&gold&&historyCard?'<button onclick="showPoster(true)">普通纪念卡</button>':''}</div>`
  layer.querySelector('img').src=picture;layer.querySelector('a').href=picture
 }

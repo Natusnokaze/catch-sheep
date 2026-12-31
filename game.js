@@ -25,26 +25,29 @@ const datestr=()=>new Date(Date.now()+28800000).toISOString().slice(0,10)
 try{herd=JSON.parse(localStorage.wool27||'{}')}catch{saved=false}
 // The terrain is daily. Runs have independent trajectories. Keep the last
 // completed world intact for replay while the next run loads off-thread.
-let upcoming=null,roundStage=2
+let upcoming=null,thirdUpcoming=null,roundStage=2
+const runCache=stage=>stage===3?thirdUpcoming:upcoming
+function setRunCache(stage,job){if(stage===3)thirdUpcoming=job;else upcoming=job}
 const activePens=()=>world?.third?pensThird:pens
 function nextRun(n,stage=2){
  const day=datestr(),trail=true,third=stage===3
- if(upcoming&&upcoming.day===day&&upcoming.trail===trail&&upcoming.third===third)return upcoming
- upcoming?.worker?.terminate()
+ const cached=runCache(stage)
+ if(cached&&cached.day===day&&cached.trail===trail&&cached.third===third)return cached
+ cached?.worker?.terminate()
  const seed=+day.replaceAll('-',''),runSeed=Math.floor(Math.random()*4294967296)
- let job=upcoming={day,trail,third,seed,runSeed,worker:null,data:null}
+ let job={day,trail,third,seed,runSeed,worker:null,data:null};setRunCache(stage,job)
  function done(data){
   job.worker?.terminate();job.worker=null
-  if(upcoming!==job)return
+  if(runCache(stage)!==job)return
   job.data=data
-  if(waiting&&!document.hidden)start()
+  if(waiting&&roundStage===stage&&!document.hidden)start()
  }
  function fallback(){
   job.worker?.terminate();job.worker=null
-  setTimeout(()=>{if(job===upcoming)done(simulate(seed,true,runSeed,trail,third))},5)
+  setTimeout(()=>{if(job===runCache(stage))done(simulate(seed,true,runSeed,trail,third))},5)
  }
  try{
-  let w=job.worker=new Worker('worker.js?v=11.0&mode=wolf')
+  let w=job.worker=new Worker('worker.js?v=12.0&mode=wolf')
   w.onmessage=e=>done(e.data)
   w.onerror=fallback
   w.postMessage({seed,hard:true,runSeed,trail,third})
@@ -65,7 +68,7 @@ function prepare(){
  function done(data){if(seed!==seedToken)return;Object.assign(world,data);if(duel)prediction=rankRace(world.frames,world.path)[0];ready=true;loading=false;if(waiting)start()}
  function fallback(){if(!ready&&day===activeDate)done(simulate(seed,hard))}
  try{
-  if(!worker||!duel){worker?.terminate();worker=new Worker('worker.js?v=11.0'+(duel?'&mode=duel':wolfMode?'&mode=wolf':''))}
+  if(!worker||!duel){worker?.terminate();worker=new Worker('worker.js?v=12.0'+(duel?'&mode=duel':wolfMode?'&mode=wolf':''))}
   worker.onmessage=e=>{if(e.data.seed!==seed)return;if(!duel)worker.terminate();done(e.data)}
   worker.onerror=()=>{worker.terminate();worker=null;fallback()};worker.postMessage({seed,hard})
  }catch{setTimeout(fallback,5)}
@@ -103,8 +106,8 @@ function start(review=false,from=0,slow=false){
    waiting=true;mode='help';modal('羊群正在集合…','<button onclick="home()">返回首页</button>');return
   }
   world=Object.assign(shape(job.seed,job.trail,job.third),job.data)
-  seedToken=job.runSeed;ready=true;upcoming=null
-  if(typeof Worker!=='undefined')nextRun(level,roundStage)
+  seedToken=job.runSeed;ready=true;setRunCache(roundStage,null);primeSpringAnimals()
+  if(typeof Worker!=='undefined'){nextRun(level,roundStage);if(roundStage===2)nextRun(level,3)}
  }
  if(!ready){waiting=true;mode='help';modal(duel?'正在挑选对手…':'羊群正在集合…','<button onclick="home()">返回</button>');return}
  waiting=false;replay=review;clip=slow;rate=slow?.25:1
@@ -121,7 +124,7 @@ function pause(){
  sounds.stop();mode='paused';modal(replay?'回放暂停':'已暂停','<div class="soundRow">'+sounds.musicButton()+soundButton()+'</div><button class="play" onclick="resume()">继续</button>'+(sunMode&&!replay?'<button class="simple retry" onclick="start()">跟丢了，重新出发</button>':'')+'<button class="simple" onclick="home()">返回首页</button>')
 }
 function resume(){sounds.unlock();mode='running';last=performance.now();hud();if(replay)layer.querySelector('.actions button:last-child').textContent=rate+'×'}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else if(sunMode&&waiting&&upcoming?.data)start()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else if(sunMode&&waiting&&runCache(roundStage)?.data)start()})
 function choose(){
  sounds.stop()
  if(sunMode)return sunChoose()
@@ -194,7 +197,7 @@ function scene(now){
  if(t>=53){C.save();C.translate(0,-raceGoal);grid(ease((t-53)/1.4));C.restore()}
  C.translate(0,-s)
  if(world.third){
-  for(let i=0;i<2;i++){let h=thirdWolf(t,i);if(!h)continue;let n=thirdWolf(Math.min(t+.04,56.649),i)||h;drawHunter(h.x,-h.y,t>=53.9?Math.atan2(n.x-h.x,n.y-h.y):Math.atan2(n.x-h.x,8.2),t*19+i*2,1.04)}
+  for(const a of springAnimals(t))drawSpringAnimal(a,t)
  }else if(wolfMode&&t>=(world.trail?45:50)&&t<(world.trail?57:57.55)){
   let h=hunter(t,world.sign,world.trail),next=hunter(t+.04,world.sign,world.trail)
   C.save();C.globalAlpha=world.trail?1:1-ease((t-57)/.55)
@@ -207,7 +210,7 @@ function scene(now){
   lamb(x,y,angle,t*(14+i%5*.54)+i*2.1+(wolfMode?(world.trail?7*clamp(t-45,0,4)+7*(clamp(t-49,0,6)-clamp(t-49,0,6)**2/12):Math.max(0,t-50)*7):0),(1-settle)*(clock<0?0:1),(duel?.63+.37*(1-ease(t/8))+.19*settle:hard?.83+.17*(1-ease(t/10))-.01*settle:1-.18*settle)*(world.third?mix(.92,.70,ease((t-57)/3)):1))
   if(!duel&&i===target&&(clock<0||replay))focus(x,y,t,1-.19*settle)
  }
- if(world.trail&&t>=53&&t<56.65){
+ if(!world.third&&world.trail&&t>=53&&t<56.65){
   let d=shepherd(t,world.sign),n=shepherd(t+.035,world.sign)
   drawShepherd(d.x,-d.y,Math.atan2(n.x-d.x,n.y-d.y),t*22)
  }
@@ -234,7 +237,7 @@ function loop(ms){
  if(mode==='running'){
   clock=Math.min(60,clock+Math.max(0,(ms-last)/1000)*rate);last=ms
   if(clip&&clock>danger()+3){clip=false;rate=1;layer.querySelector('.actions button:last-child').textContent='1×'}
-  if(!replay){sounds.update(clock,60,world.trail,world.third);if(sunMode&&!world.third&&clock>=35&&clock<36&&upcoming?.third!==true&&typeof Worker!=='undefined')nextRun(level,3)}
+  if(!replay){sounds.update(clock,60,world.trail,world.third)}
   if(clock>=60){if(replay)result();else choose()}
  }
  let size=W+'x'+H

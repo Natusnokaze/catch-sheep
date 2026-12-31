@@ -234,7 +234,7 @@ function drawHunter(x,y,rot,beat,k=1){
 }
 
 // User-approved GIF: eight original transparent, equally registered frames.
-const collieAtlas=new Image();collieAtlas.src='collie-run-v932.png?v=11.0'
+const collieAtlas=new Image();collieAtlas.src='collie-run-v932.png?v=12.0'
 function drawShepherd(x,y,rot,beat){
  if(!collieAtlas.complete||!collieAtlas.naturalWidth)return
  const frame=Math.floor(beat/(22*.08))%8
@@ -243,6 +243,18 @@ function drawShepherd(x,y,rot,beat){
  // Original nose points down; rotate by pi to match the existing heading.
  C.rotate(Math.PI)
  C.drawImage(collieAtlas,(frame%4)*164,Math.floor(frame/4)*440,164,440,-10.25,-27.5,20.5,55)
+ C.restore()
+}
+const springAtlas=new Image();function primeSpringAnimals(){if(!springAtlas.getAttribute('src'))springAtlas.src='spring-animals-v120.png?v=12.0'}
+function drawSpringAnimal(a,t){
+ primeSpringAnimals();const beat=t*22+a.id*1.85
+ if(a.kind==='wolf')return drawHunter(a.x,-a.y,a.rot,beat,.84)
+ if(a.kind==='dog')return drawShepherd(a.x,-a.y,a.rot,beat)
+ if(!springAtlas.complete||!springAtlas.naturalWidth)return
+ const isDeer=a.kind==='deer',f=Math.floor(t*(isDeer?8:10)+a.id*1.5)%4,k=isDeer?56:50
+ C.save();C.translate(a.x,-a.y);C.rotate(a.rot)
+ oval(3,5,isDeer?9:11,20,'#15352944')
+ C.drawImage(springAtlas,f*100,isDeer?0:200,100,200,-k/4,-k/2,k/2,k)
  C.restore()
 }
 function trailProp(o){
