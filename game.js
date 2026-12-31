@@ -43,7 +43,7 @@ function nextRun(n){
   setTimeout(()=>{if(job===upcoming)done(simulate(seed,true,runSeed,trail))},5)
  }
  try{
-  let w=job.worker=new Worker('worker.js?v=9&mode=wolf')
+  let w=job.worker=new Worker('worker.js?v=9.1&mode=wolf')
   w.onmessage=e=>done(e.data)
   w.onerror=fallback
   w.postMessage({seed,hard:true,runSeed,trail})
@@ -64,7 +64,7 @@ function prepare(){
  function done(data){if(seed!==seedToken)return;Object.assign(world,data);if(duel)prediction=rankRace(world.frames,world.path)[0];ready=true;loading=false;if(waiting)start()}
  function fallback(){if(!ready&&day===activeDate)done(simulate(seed,hard))}
  try{
-  if(!worker||!duel){worker?.terminate();worker=new Worker('worker.js?v=9'+(duel?'&mode=duel':wolfMode?'&mode=wolf':''))}
+  if(!worker||!duel){worker?.terminate();worker=new Worker('worker.js?v=9.1'+(duel?'&mode=duel':wolfMode?'&mode=wolf':''))}
   worker.onmessage=e=>{if(e.data.seed!==seed)return;if(!duel)worker.terminate();done(e.data)}
   worker.onerror=()=>{worker.terminate();worker=null;fallback()};worker.postMessage({seed,hard})
  }catch{setTimeout(fallback,5)}
@@ -175,7 +175,7 @@ function numbers(){
  }
 }
 function scene(now){
- let cover=['home','farm','help','poster'].includes(mode),t=cover?0:Math.max(0,clock),z=cover?2.42:zoom(t),s=distance(t),cx=world.path(s),scale=unit*z
+ let cover=['home','farm','help','poster'].includes(mode),t=cover?0:Math.max(0,clock),z=cover?2.42:zoom(t),s=distance(t,world.trail),cx=world.path(s),scale=unit*z
  C.setTransform(density*scale,0,0,density*scale,density*W/2,density*H/2)
  C.translate(-cx,s)
  landscape(world,s,cx,W/(2*scale)+2,H/(2*scale)+2,cover)
@@ -187,18 +187,19 @@ function scene(now){
   if(wolfMode)drawHunter(1,55,.07,now*2,.73)
   focus(-5,1,now,1.22);return
  }
- if(t>=53){C.save();C.translate(0,-goal);grid(ease((t-53)/1.4));C.restore()}
+ let raceGoal=world.trail?distance(60,true):goal
+ if(t>=53){C.save();C.translate(0,-raceGoal);grid(ease((t-53)/1.4));C.restore()}
  C.translate(0,-s)
- if(wolfMode&&t>=50&&t<57.55){
-  let h=hunter(t,world.sign),next=hunter(t+.04,world.sign)
-  C.save();C.globalAlpha=1-ease((t-57)/.55)
+ if(wolfMode&&t>=(world.trail?45:50)&&t<(world.trail?57:57.55)){
+  let h=hunter(t,world.sign,world.trail),next=hunter(t+.04,world.sign,world.trail)
+  C.save();C.globalAlpha=1-ease((t-(world.trail?55:57))/(world.trail?2:.55))
   drawHunter(h.x,-h.y,Math.atan2(next.x-h.x,8.2),t*19,1.04)
   C.restore()
  }
  let f=t*hz,idx=Math.floor(f),u=f-idx,p=world.frames[idx],q=world.frames[Math.min(idx+1,hz*finish)],count=p.length/3,settle=ease((t-58.2)/1.8)
  for(let i=0;i<count;i++){
   let a=i*3,x=mix(p[a],q[a],u)+3*settle,y=-mix(p[a+1],q[a+1],u)+4*settle,angle=mix(p[a+2],q[a+2],u)
-  lamb(x,y,angle,t*(14+i%5*.54)+i*2.1+(wolfMode?Math.max(0,t-50)*7:0),(1-settle)*(clock<0?0:1),duel?.63+.37*(1-ease(t/8))+.19*settle:hard?.83+.17*(1-ease(t/10))-.01*settle:1-.18*settle)
+  lamb(x,y,angle,t*(14+i%5*.54)+i*2.1+(wolfMode?(world.trail?7*clamp(t-45,0,4)+7*(clamp(t-49,0,6)-clamp(t-49,0,6)**2/12):Math.max(0,t-50)*7):0),(1-settle)*(clock<0?0:1),duel?.63+.37*(1-ease(t/8))+.19*settle:hard?.83+.17*(1-ease(t/10))-.01*settle:1-.18*settle)
   if(!duel&&i===target&&(clock<0||replay))focus(x,y,t,1-.19*settle)
  }
  if(sunMode&&['running','paused'].includes(mode))sunTrail(t,z,cx)
@@ -206,7 +207,7 @@ function scene(now){
   let j=target*3
   focus(mix(p[j],q[j],u)+3*settle,-mix(p[j+1],q[j+1],u)+4*settle,t,clock<0?1:.78)
  }
- if(t>59){C.save();C.translate(0,s-goal);C.globalAlpha=ease(t-59);numbers();C.restore()}
+ if(t>59){C.save();C.translate(0,s-raceGoal);C.globalAlpha=ease(t-59);numbers();C.restore()}
  if(mode==='sunrise')sunRise(now)
  if(mode==='running'){
   document.getElementById('count').textContent=count
@@ -224,7 +225,7 @@ function loop(ms){
  if(mode==='running'){
   clock=Math.min(60,clock+Math.max(0,(ms-last)/1000)*rate);last=ms
   if(clip&&clock>danger()+3){clip=false;rate=1;layer.querySelector('.actions button:last-child').textContent='1×'}
-  if(!replay)sounds.update(clock)
+  if(!replay)sounds.update(clock,60,world.trail)
   if(clock>=60){if(replay)result();else choose()}
  }
  let size=W+'x'+H

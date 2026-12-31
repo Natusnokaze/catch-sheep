@@ -136,7 +136,7 @@ function terrain(scene,s,cx,viewW,viewH,cover){
   edge(1,25,'#265d291b');edge(1,14,'#2a622121')
   for(let i=Math.floor(low/27)-3;i<=high/27+3;i++){
    let y=i*27,x=pos(y),next=pos(y+27),r=random(i*47813+sign*4147)
-   let gate=!cover&&wavesAt.some(t=>Math.abs(y-span*(t+.52))<110+2.9*t)
+   let gate=!cover&&wavesAt.some(t=>Math.abs(y-(scene.trail?distance(t+.52,true):span*(t+.52)))<110+2.9*t)
    if(!gate){
     line(x+4,-y+5,next+4,-y-22,4,'#30441672')
     line(x,-y,next,-y-27,4.8,'#694831');line(x-1,-y,next-1,-y-27,2.8,'#dfb47b')
@@ -159,7 +159,7 @@ function terrain(scene,s,cx,viewW,viewH,cover){
    }
   }
  }
- for(let rock of scene.boulders)if(Math.abs(rock.y-s)<viewH+180){if(rock.kind)trailProp(rock);else if(rock.water)pool(rock);else stamp(stone,rock.x,-rock.y,rock.r*2.35)}
+ for(let rock of scene.boulders)if(Math.abs(rock.y-s)<viewH+(scene.trail&&rock.water?rock.ry+15:180)){if(rock.kind)trailProp(rock);else if(rock.water)pool(rock);else stamp(stone,rock.x,-rock.y,rock.r*2.35)}
 }
 // Render adjacent strips once and reuse them as the drone moves forward.
 let cache=new Map(),signature=''
@@ -182,7 +182,7 @@ function landscape(scene,s,cx,vw,vh,cover){
 // A narrow pond with a gravel bank, rushes and lily pads.
 function pool(o){
  let r=random(312121)
- C.save();C.translate(o.x,-o.y)
+ C.save();C.translate(o.x,-o.y);if(o.r!==53||o.ry!==152)C.scale(o.r/53,o.ry/152)
  oval(0,0,55,155,'#55763f');oval(0,0,52,152,'#dac486')
  let g=C.createLinearGradient(-51,0,51,0)
  ;['#5ecbad','#2b9390','#246785','#3e9e96','#97e1b6'].forEach((c,i)=>g.addColorStop(i/4,c))

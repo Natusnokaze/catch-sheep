@@ -27,7 +27,7 @@ function planLights(w,n,rng=Math.random){
    if(events.some(l=>l.id===i))continue
    let dist=999,margin=999,space=999
    for(let j=0;j<=9;j++){
-    let t=from+1.05+.21*j, v=routePoint(w,i,t),c=w.path(distance(t)),z=zoom(t)
+    let t=from+1.05+.21*j, v=routePoint(w,i,t),c=w.path(distance(t,w.trail)),z=zoom(t)
     margin=Math.min(margin,200-Math.abs(v.x-c)*z,252-Math.abs(v.y)*z)
     for(let prev of events){
      let p=routePoint(w,prev.id,t)
@@ -52,7 +52,7 @@ function newSunRound(){
 }
 function sunHint(){
  if(clock<0)return (level>1?'第二关 · 各盯一只　':'第二关 · 准备接福　')+'<b>'+Math.ceil(-clock)+'</b>'
- if(clock>=50&&clock<51.5)return '狼来了！'
+ if(clock>=(world.trail?45:50)&&clock<(world.trail?46.5:51.5))return '狼来了！'
  if(clock>=57)return '等羊群停稳，再选小羊'
  let n=lights.filter(l=>l.hit<=clock).length
  return n===0?'跟着阳光看':('已落下　'+n+' / '+level+'　粒阳光')
@@ -113,7 +113,7 @@ function sunTrail(t,z,cx){
   let b=routePoint(world,l.id,t),k=ease((t-58.2)/1.8)
   let x=(b.x-cx+3*k)*z,y=(b.y+4*k)*z
   if(age<3){
-   let dest=routePoint(world,l.id,l.hit),zx=zoom(l.hit),endX=(dest.x-world.path(distance(l.hit)))*zx,endY=dest.y*zx
+   let dest=routePoint(world,l.id,l.hit),zx=zoom(l.hit),endX=(dest.x-world.path(distance(l.hit,world.trail)))*zx,endY=dest.y*zx
    if(age<1.47){
     let u=clamp((age-.37)/1.1),side=idx%2?-1:1
     function at(v){

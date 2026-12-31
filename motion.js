@@ -7,7 +7,12 @@ const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(x,b)),mix=(x,y,u)=>x+(y-x)*u
 function ease(x){x=clamp(x);return x*x*(3-2*x)}
 function random(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
 const hz=duel?60:30, finish=60, step=1/hz, span=duel?218:160
-function distance(t){
+function distance(t,trail=false){
+ if(trail&&wolfMode){
+  // Same cruise speed; brief 45s acceleration, then return to cruise before the pens.
+  let a=clamp(t-45,0,2),b=clamp(t-49,0,6)
+  return span*t+16*a*a+64*clamp(t-47,0,2)+64*b-64*b*b/12-span*Math.max(t-57,0)**2/6
+ }
  if(wolfMode){
   // Integrate an acceleration ramp followed by three seconds of braking.
   let k=clamp(t-50,0,2)
@@ -21,6 +26,11 @@ function shape(seed,trail=false){
   const sign=seed%2?1:-1
   function bend(y){
    let t=y/span
+   if(trail){
+    if(t>=45)return 0
+    const wave=(a,b,amp,f)=>amp*Math.sin((t-a)*f)*ease((t-a)/1.7)*ease((b-t)/1.7)
+    return sign*(wave(8,15,40,.95)+wave(15,22,51,.86)+wave(22,26,17,.80)+wave(38,45,53,.95))
+   }
    if(t>49)return 0
    return sign*(19*Math.sin(t*.64+phase)*ease((48-t)/4)
     +86*Math.sin((t-11)*.92)*ease((t-9)/3)*ease((21-t)/3)
@@ -28,29 +38,26 @@ function shape(seed,trail=false){
   }
   function lane(y){
    const t=y/span
+   if(trail)return 64+80*ease(t/9)+13*ease((t-12)/4)-47*ease((t-21)/2)+64*ease((t-25)/2)-16*ease((t-35)/2)-30*ease((t-37)/2)+8*ease((t-38)/2)+42*ease((t-54)/2)
    if(duel)return 64+42*ease(t/10)+55*ease((t-16)/5)-63*ease((t-34)/4)+38*ease((t-40)/3)+46*ease((t-54)/3)
    return 64+57*ease(t/12)+47*ease((t-16)/5)-61*ease((t-35)/3)+74*ease((t-40)/3)
   }
-  const pond={x:bend(24*span),y:24*span,r:53,ry:152,water:true}
-  const rocks=[[9,0,18],[16,9,20],[31,-40,28],[32.2,37,26]].map(([t,x,r])=>({x:bend(t*span)+sign*x,y:t*span,r}))
+  const pond=trail?{x:bend(30*span),y:30*span,r:73,ry:410,water:true}:{x:bend(24*span),y:24*span,r:53,ry:152,water:true}
+  const rocks=(trail?[[15.75,-34,36],[18.40,33,38],[21.0,-32,34]]:[[9,0,18],[16,9,20],[31,-40,28],[32.2,37,26]]).map(([t,x,r])=>({x:bend(t*span)+sign*x,y:t*span,r}))
   // World coordinates are shared by drawing, steering, and solid boundaries.
   function add(kind,t,x,r,dx=0,dy=0){
    const y=distance(t)
    rocks.push({kind,x:bend(y)+sign*x,y,r,dx:dx*sign,dy})
   }
   if(trail){
-  add('hay',40.95,-47,20)
-  add('hay',42.1,55,23)
-  add('hay',43.25,-31,21)
-  add('fence',46,-58,5,23)
-  add('fence',46,58,5,23)
-  add('log',52.12,25,10,44,18)
+   add('hay',39.9,-49,24)
+   add('hay',42.3,49,24)
   }else rocks.push({x:bend(43*span),y:43*span,r:33})
   function cached(fn){
    let samples=Float64Array.from({length:duel?15800:12000},(_,i)=>fn(i-900))
    return y=>{let i=Math.floor(y);return i< -900||i>=samples.length-901?fn(y):mix(samples[i+900],samples[i+901],y-i)}
   }
-  return {path:cached(bend),width:cached(lane),boulders:[pond,...rocks],sign}
+  return {path:cached(bend),width:cached(lane),boulders:[pond,...rocks],sign,trail}
  }
  function path(y){return (36*Math.sin(y/426+phase)+25*Math.sin(y/263+phase2))*(1-ease((y-goal+1100)/690))}
  function width(y){let t=y/span;return 64+50*ease(t/12)+36*ease((t-16)/10)-19*ease((t-12)/3)*(1-ease((t-16)/4))+31*ease((t-44)/10)}
@@ -78,8 +85,8 @@ function assignments(list){
  }
  for(let j=1;j<=n;j++)list[p[j]-1].slot=j-1
 }
-function hunter(t,sign){
- let u=clamp(t-50,0,7)
+function hunter(t,sign,trail=false){
+ let u=trail?clamp((t-45)*.64,0,7):clamp(t-50,0,7)
  return {x:sign*(127-203*ease((u-.08)/2.5)+195*ease((u-2.5)/2.1)-167*ease((u-4.6)/2)),
  y:-355+214*ease(u/1.6)+35*Math.sin(u*2.2)-218*ease((u-6)/1.55)}
 }
@@ -115,16 +122,16 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
  }
  ;[[-30,29],[20,40],[-3,0],[33,-22],[-26,-41]].forEach(([x,y])=>add(0,center+x,y,0))
  for(let f=0;f<=finish*hz;f++){
-  let t=f/hz,s=distance(t),advance=s-distance(t-step),z=zoom(t),H=230/z,cam=path(s)
+  let t=f/hz,s=distance(t,trail),advance=s-distance(t-step,trail),z=zoom(t),H=230/z,cam=path(s)
   if(waves.length&&waves[0][0]===t){
    let [,num]=waves.shift(),n=num-flock.length,dir=r()<.5?-1:1
    for(let j=0;j<n;j++){let side=j%2?dir:-dir
     add(t,cam+side*(227/z+r()*28),H*((j+.45+r()*.1)/n*1.48-.8),side)}
   }
-  const wolf=wolfMode&&t>=50&&t<57.55?hunter(t,sign):null
+  const wolf=wolfMode&&t>=(trail?45:50)&&t<(trail?57:57.55)?hunter(t,sign,trail):null
   if(wolfMode&&t<57)flockMotion(flock,t)
   const dash=duel?(.5-.5*Math.cos(t*2.94+Math.sin(t*3.7)))*ease(t/8):0
-  if(duel&&t<57)closePasses(flock,t)
+  if((duel||trail&&t>=38&&t<55)&&t<57)closePasses(flock,t)
   if(f===homeRun*hz){assignments(flock);for(let b of flock){b.x0=b.x;b.y0=b.y}}
   for(let b of flock){
    b.lastX=b.x;b.lastY=b.y
@@ -144,7 +151,7 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
       b.tx=Math.cos(bearing);b.ty=Math.sin(bearing)
      }
      let strength=.66+.34*ease((t-2)/11)
-     let surge=Math.max(...[15,35,50,54].map(mark=>ease(1-Math.abs(t-mark)/2.3)))
+     let surge=trail?ease((t-45)/1.2)*ease((50-t)/2):Math.max(...[15,35,50,54].map(mark=>ease(1-Math.abs(t-mark)/2.3)))
      let speed=b.cruise*strength*(1+.33*surge)
      let push=Math.sin(t*2.48+b.phase)
      vx=b.tx*speed+28*push
@@ -180,25 +187,46 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
      let draft=.12+.1*Math.sin(t*1.67+b.phase)
      vx=mix(vx,b.gx,draft)+road*128
      vy=mix(vy,b.gy,draft)-clamp(curve*x*119,-62,62)
-     if(t>19&&t<27){
+     if(trail&&t>25&&t<34){
+      let pond=boulders[0],front=pond.y-pond.ry-(s+b.y)
+      if(front<400&&front>-2*pond.ry-15){
+       if(!b.bank)b.bank=Math.sign(b.x-pond.x)||1
+       const bankX=pond.x+b.bank*(pond.r+42)
+       vx=mix(vx,clamp((bankX-b.x)*2.6,-172,172),.75*ease((400-front)/220))
+      }
+     }
+     if(trail&&t>32&&t<36&&b.bank&&s+b.y>boulders[0].y+boulders[0].ry+32){
+      if(!b.merge)b.merge=t
+      vx=mix(vx,clamp(-b.bank*125,-125,125),.64*ease((t-b.merge)/.6)*ease((b.merge+2-t)/.7))
+     }
+     if(!trail&&t>19&&t<27){
       let front=24*span-(s+b.y)
       if(front<415&&front>0&&Math.abs(b.x-boulders[0].x)<94){
        if(!b.bank)b.bank=Math.sign(b.x-boulders[0].x)||1
        vx=mix(vx,(boulders[0].x+b.bank*106-b.x)*3.2,.85*ease((415-front)/180))
       }
      }
-     if(t>25&&t<30&&b.bank){
+     if(!trail&&t>25&&t<30&&b.bank){
       if(!b.merge&&s+b.y>24*span+180)b.merge=t
       if(b.merge)vx=mix(vx,-b.bank*181,.87*ease((t-b.merge)/.45)*ease((b.merge+1.48-t)/.4))
      }
-     if(t>40&&t<43)vx+=Math.sign(x)*53*ease((t-40)/1.6)
+     if(!trail&&t>40&&t<43)vx+=Math.sign(x)*53*ease((t-40)/1.6)
      if(!b.stride||t>b.until){
       b.stride=r()<.26?-.72:r()<.47?1.15:.08
       b.until=t+.42+r()*1.22
      }
      vy+=b.stride*89
      vx*=1.28;vy*=1.22
-     if(t>=44){
+     if(trail&&t>=38&&t<55){
+      // Local shoulder passes, not extra constant running speed.
+      let gain=.45*ease((t-38)/1.2)*ease((55-t)/2.0)+.42*ease((t-45)/1.2)*ease((50-t)/2)
+      const base=Math.hypot(vx,vy)
+      vx+=clamp(b.dodgeX*gain,-55,55)+35*gain*Math.sin(b.y/44+t*1.35)
+      vy+=clamp(b.dodgeY*gain,-48,48)+45*gain*Math.sin(x/38-t*1.65)
+      let cap=Math.max(1,Math.hypot(vx,vy)/Math.max(base,45))
+      vx/=cap;vy/=cap
+     }
+     if(!trail&&t>=44){
       // Accelerate across neighbouring lines, then spread back into the last straight.
       let drift=Math.sin(t*2.53+(b.y/51))
       vx+=104*drift
@@ -207,9 +235,10 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
      if(wolf){
       let dx=b.x-wolf.x,dy=b.y-wolf.y,dist=Math.hypot(dx,dy)
       b.alarm=Math.max(b.fear,ease((217-dist)/160))
-      vx+=b.alarm*231*clamp(dx/60,-1,1)
-      vy+=b.alarm*116*clamp((dy+49)/70,.15,1)
-      if(dist<70)vx+=(Math.sign(dx)||1)*156
+      let alarmScale=trail?(1-.78*ease((t-49)/6))*ease((57-t)/2):1
+      vx+=b.alarm*231*clamp(dx/60,-1,1)*alarmScale
+      vy+=b.alarm*116*clamp((dy+49)/70,.15,1)*alarmScale
+      if(dist<70)vx+=(Math.sign(dx)||1)*156*alarmScale
      }
      if(duel){
       let k=ease((t-1)/8), gain=1+k*(.19+.56*dash)
@@ -241,7 +270,11 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
       }
       continue
      }
-     if(ahead<180&&ahead>0&&Math.abs(dist)<o.r+27)vx+=Math.sign(dist||1)*(1-ahead/180)*106
+     if(trail&&ahead> -o.r&&ahead<310&&Math.abs(dist)<o.r+42){
+      const side=Math.sign(dist)||1,desired=side*(o.r+35)
+      let weight=.85*ease((310-ahead)/180)*ease((o.r+42-Math.abs(dist))/24)
+      vx=mix(vx,clamp((desired-dist)*3,-182,182),weight)
+     }else if(!trail&&ahead<180&&ahead>0&&Math.abs(dist)<o.r+27)vx+=Math.sign(dist||1)*(1-ahead/180)*106
     }
     b.vx+=(duel?.218:hard?.22:.106)*(vx-b.vx);b.vy+=(duel?.201:hard?.2:.096)*(vy-b.vy)
     if(hard){let max=duel?324:211;b.vx=clamp(b.vx,-max,max)}
@@ -250,7 +283,7 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
   }
   // Elliptical separation, walls and rocks in the same world as the ground.
   let sep=duel?19.5:wolfMode?23.6:hard?24:26,aspect=hard?.865:.79
-  for(let pass=0;pass<(wolfMode?9:hard?8:6);pass++){
+  for(let pass=0;pass<(trail?12:wolfMode?9:hard?8:6);pass++){
    for(let i=0;i<flock.length;i++){
     let b=flock[i]
     for(let j=0;j<i;j++){

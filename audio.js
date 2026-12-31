@@ -38,16 +38,17 @@ const sounds=(()=>{
   if(!ctx||!enabled)return
   duckUntil=Math.max(duckUntil,ctx.currentTime+seconds)
  }
- function update(t,end=60){
+ function update(t,end=60,trail=false){
   if(!ctx||t<0)return
-  if(t<50)howled=false
+  let wolfAt=trail?45:50,boost=trail?ease((t-45)/1.5)*(1-ease((t-49)/6)):ease(t-50)
+  if(t<wolfAt)howled=false
   if(wolfMode&&enabled){
    if(!loop)loop=play('gallop',.1,true)
    if(loop){
-    loop.gain.gain.value=(.085+.17*t/60+.11*ease(t-50))*(1-ease((t-end+1.4)/1.4))
-    loop.source.playbackRate.value=.86+.17*t/60+.35*ease((t-50)/1.5)
+    loop.gain.gain.value=(.085+.17*t/60+.11*boost)*(1-ease((t-end+1.4)/1.4))
+    loop.source.playbackRate.value=.86+.17*t/60+.35*(trail?boost:ease((t-50)/1.5))
    }
-   if(!howled&&t>=50&&t<51){duck(1.65);play('howl',1.05);howled=true}
+   if(!howled&&t>=wolfAt&&t<wolfAt+1){duck(1.65);play('howl',1.05);howled=true}
   }
   if(!music)return
   // First-level rounds take one short phrase. Full rounds follow the clock.
