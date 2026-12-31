@@ -136,7 +136,7 @@ function terrain(scene,s,cx,viewW,viewH,cover){
   edge(1,25,'#265d291b');edge(1,14,'#2a622121')
   for(let i=Math.floor(low/27)-3;i<=high/27+3;i++){
    let y=i*27,x=pos(y),next=pos(y+27),r=random(i*47813+sign*4147)
-   let gate=!cover&&wavesAt.some(t=>Math.abs(y-(scene.trail?distance(t+.52,true):span*(t+.52)))<110+2.9*t)
+   let gate=!cover&&(scene.trail?[[7,-1],[16,1],[26,0]].some(([t,side])=>(!side||side===sign)&&y>=distance(t,true)-175&&y<=distance(t+2.7,true)+175):wavesAt.some(t=>Math.abs(y-span*(t+.52))<110+2.9*t))
    if(!gate){
     line(x+4,-y+5,next+4,-y-22,4,'#30441672')
     line(x,-y,next,-y-27,4.8,'#694831');line(x-1,-y,next-1,-y-27,2.8,'#dfb47b')
@@ -159,7 +159,7 @@ function terrain(scene,s,cx,viewW,viewH,cover){
    }
   }
  }
- for(let rock of scene.boulders)if(Math.abs(rock.y-s)<viewH+(scene.trail&&rock.water?rock.ry+15:180)){if(rock.kind)trailProp(rock);else if(rock.water)pool(rock);else stamp(stone,rock.x,-rock.y,rock.r*2.35)}
+ for(let rock of scene.boulders)if(Math.abs(rock.y-s)<viewH+(scene.trail&&rock.water?rock.ry+15:180)){if(rock.tree){C.save();C.globalAlpha=.91;stamp(trees[Math.abs(Math.round(rock.y))%3],rock.x,-rock.y,rock.r*2.55);C.restore()}else if(rock.kind)trailProp(rock);else if(rock.water)pool(rock);else stamp(stone,rock.x,-rock.y,rock.r*2.35)}
 }
 // Render adjacent strips once and reuse them as the drone moves forward.
 let cache=new Map(),signature=''
@@ -233,6 +233,36 @@ function drawHunter(x,y,rot,beat,k=1){
  C.restore()
 }
 
+function drawShepherd(x,y,rot,beat){
+ C.save();C.translate(x,y);C.rotate(rot);C.scale(.91,.91)
+ let gait=Math.sin(beat)
+ oval(5,7,15,29,'#15352965')
+ // Long black coat, white blaze, ruff, four paws and feathered tail.
+ C.save();C.translate(0,13);C.rotate(.33*Math.sin(beat*.5))
+ oval(0,10,5,15,shade(-2,1,18,'#4f5656','#182021','#11191b'))
+ oval(0,21,4,5,'#edece5');C.restore()
+ for(let side of [-1,1]){
+  oval(side*8,-12-side*6*gait,3,8,'#242a2b',side*.18)
+  oval(side*8,-17-side*6*gait,2.7,3.5,'#f5f1e7')
+  oval(side*7,12+side*6*gait,3,8,'#303638',-side*.18)
+  oval(side*7,17+side*6*gait,2.8,3.6,'#f5f1e7')
+ }
+ oval(0,0,11.5,20,shade(-5,-7,26,'#606669','#303638','#141b1c'))
+ oval(0,-8,11,9,shade(-5,-10,14,'#ffffff','#e4e2d8','#b5b8b1'))
+ oval(-5,-1,5,10,'#232b2d',-.18)
+ oval(4,8,4,6,'#22292c',.3)
+ C.translate(0,-15-gait)
+ for(let side of [-1,1]){
+  oval(side*8,-2,4,8,'#202728',side*.63)
+  oval(side*8,-4,1.6,3.2,'#777779',side*.63)
+ }
+ oval(0,-2,8,10,shade(-3,-6,14,'#5d6464','#252b2c','#101718'))
+ oval(0,-5,3.8,9,'#f0eee3')
+ oval(0,-10,4.6,4.6,'#f8f3e9')
+ oval(0,-13,3.2,2.3,'#171c1d')
+ for(let side of [-1,1])oval(side*3.8,-7.5,1.2,1,'#a87b43')
+ C.restore()
+}
 function trailProp(o){
  const r=random(Math.round(o.y*10)),a=o.r
  C.save()

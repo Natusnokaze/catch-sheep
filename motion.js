@@ -42,7 +42,7 @@ function shape(seed,trail=false){
    if(duel)return 64+42*ease(t/10)+55*ease((t-16)/5)-63*ease((t-34)/4)+38*ease((t-40)/3)+46*ease((t-54)/3)
    return 64+57*ease(t/12)+47*ease((t-16)/5)-61*ease((t-35)/3)+74*ease((t-40)/3)
   }
-  const pond=trail?{x:bend(30*span),y:30*span,r:73,ry:410,water:true}:{x:bend(24*span),y:24*span,r:53,ry:152,water:true}
+  const pond=trail?{x:bend(32*span),y:32*span,r:53,ry:152,water:true}:{x:bend(24*span),y:24*span,r:53,ry:152,water:true}
   const rocks=(trail?[[15.75,-34,36],[18.40,33,38],[21.0,-32,34]]:[[9,0,18],[16,9,20],[31,-40,28],[32.2,37,26]]).map(([t,x,r])=>({x:bend(t*span)+sign*x,y:t*span,r}))
   // World coordinates are shared by drawing, steering, and solid boundaries.
   function add(kind,t,x,r,dx=0,dy=0){
@@ -50,8 +50,11 @@ function shape(seed,trail=false){
    rocks.push({kind,x:bend(y)+sign*x,y,r,dx:dx*sign,dy})
   }
   if(trail){
-   add('hay',39.9,-49,24)
-   add('hay',42.3,49,24)
+   // Irregular, mostly small canopies, with traversable gaps. No fixed rows.
+   for(const [t,x,r] of [[33.72,-96,17],[34.20,88,19],[35.10,-19,20],[35.62,107,17],[36.15,-105,20],[36.70,30,18],[37.35,105,17],[38.04,-51,18],[39.0,47,16]]){
+    let y=distance(t,true)
+    rocks.push({tree:true,x:bend(y)+sign*x,y,r})
+   }
   }else rocks.push({x:bend(43*span),y:43*span,r:33})
   function cached(fn){
    let samples=Float64Array.from({length:duel?15800:12000},(_,i)=>fn(i-900))
@@ -85,7 +88,15 @@ function assignments(list){
  }
  for(let j=1;j<=n;j++)list[p[j]-1].slot=j-1
 }
+function shepherd(t,sign){
+ let u=clamp((t-53)/3.65)
+ return {x:sign*(-52+139*ease(u)+43*Math.sin(u*2*Math.PI)),y:mix(310,-395,u)}
+}
 function hunter(t,sign,trail=false){
+ if(trail&&t>=54.05){
+  const h=hunter(54.049999,sign,true),u=clamp((t-54.05)/2.35)
+  return {x:mix(h.x,sign*104,ease(u)),y:mix(h.y,-430,ease(u))}
+ }
  let u=trail?clamp((t-45)*.64,0,7):clamp(t-50,0,7)
  return {x:sign*(127-203*ease((u-.08)/2.5)+195*ease((u-2.5)/2.1)-167*ease((u-4.6)/2)),
  y:-355+214*ease(u/1.6)+35*Math.sin(u*2.2)-218*ease((u-6)/1.55)}
@@ -116,6 +127,12 @@ function deflect(b,o,s){
 function simulate(seed,hard=false,runSeed=seed,trail=false){
  const {path,width,boulders,sign}=shape(seed,trail),r=random(runSeed^191719),waves=wolfMode?wolfWaves.slice():[[3,9],[6,13],[10,20],[14,25],[18,31],[22,36],[26,42],[30,48],[34,54],[38,61],[42,68],[46,75],[49,81],[52,88]]
  let flock=[],frames=[],center=path(0)
+ let arrivals=[]
+ if(trail)for(const [at,n,duration] of [[7,15,2.4],[16,28,2.5],[26,40,2.6]])for(let j=0;j<n;j++){
+  const side=at===7?-1:at===16?1:j%2?-1:1
+  arrivals.push({f:Math.round((at+j*duration/(n-1))*hz),side,at,j,n})
+ }
+ let arrival=0
  function add(t,x,y,side){
   let bird={dodgeX:0.1,dodgeY:0.1,gx:0.1,gy:0.1,fear:0.0,alarm:0.0,bank:0,merge:0.0,lastX:x,lastY:y,stride:0.0,until:0.0,cruise:0,slot:0,x0:0.0,y0:0.0,x,y,vx:-side*67,vy:r()*35-18,side,born:t,angle:0,next:t+.3+r()*1.4,tx:x-center,ty:y,phase:r()*6,pace:r()*1.1+.75}
   flock.push(bird)
@@ -123,12 +140,21 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
  ;[[-30,29],[20,40],[-3,0],[33,-22],[-26,-41]].forEach(([x,y])=>add(0,center+x,y,0))
  for(let f=0;f<=finish*hz;f++){
   let t=f/hz,s=distance(t,trail),advance=s-distance(t-step,trail),z=zoom(t),H=230/z,cam=path(s)
-  if(waves.length&&waves[0][0]===t){
+  if(trail){
+   while(arrival<arrivals.length&&arrivals[arrival].f===f){
+    let a=arrivals[arrival++],group=a.at===16?(a.j%2?1:-1):a.at===26?a.side:0
+    let y=H*(group*.43+(r()-.5)*.68)
+    add(t,cam+a.side*(220/z+7+r()*12),y,a.side)
+    let b=flock[flock.length-1];b.entry=(a.at===7?.33:a.at===16?group*.34:-a.side*.26)+(r()-.5)*.15
+    b.vx=-a.side*154;b.vy=b.entry*150
+   }
+  }else if(waves.length&&waves[0][0]===t){
    let [,num]=waves.shift(),n=num-flock.length,dir=r()<.5?-1:1
    for(let j=0;j<n;j++){let side=j%2?dir:-dir
     add(t,cam+side*(227/z+r()*28),H*((j+.45+r()*.1)/n*1.48-.8),side)}
   }
   const wolf=wolfMode&&t>=(trail?45:50)&&t<(trail?57:57.55)?hunter(t,sign,trail):null
+  const dog=trail&&t>=53&&t<56.65?shepherd(t,sign):null
   if(wolfMode&&t<57)flockMotion(flock,t)
   const dash=duel?(.5-.5*Math.cos(t*2.94+Math.sin(t*3.7)))*ease(t/8):0
   if((duel||trail&&t>=38&&t<55)&&t<57)closePasses(flock,t)
@@ -187,15 +213,15 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
      let draft=.12+.1*Math.sin(t*1.67+b.phase)
      vx=mix(vx,b.gx,draft)+road*128
      vy=mix(vy,b.gy,draft)-clamp(curve*x*119,-62,62)
-     if(trail&&t>25&&t<34){
+     if(trail&&t>27.8&&t<34){
       let pond=boulders[0],front=pond.y-pond.ry-(s+b.y)
-      if(front<400&&front>-2*pond.ry-15){
+      if(front<355&&front>-2*pond.ry-15){
        if(!b.bank)b.bank=Math.sign(b.x-pond.x)||1
        const bankX=pond.x+b.bank*(pond.r+42)
-       vx=mix(vx,clamp((bankX-b.x)*2.6,-172,172),.75*ease((400-front)/220))
+       vx=mix(vx,clamp((bankX-b.x)*2.6,-172,172),.79*ease((355-front)/175))
       }
      }
-     if(trail&&t>32&&t<36&&b.bank&&s+b.y>boulders[0].y+boulders[0].ry+32){
+     if(trail&&t>32&&t<35.5&&b.bank&&s+b.y>boulders[0].y+boulders[0].ry+32){
       if(!b.merge)b.merge=t
       vx=mix(vx,clamp(-b.bank*125,-125,125),.64*ease((t-b.merge)/.6)*ease((b.merge+2-t)/.7))
      }
@@ -232,10 +258,23 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
       vx+=104*drift
       vy+=87*Math.sin((b.x/54)-t*2.13)
      }
+     if(trail&&b.side&&age<2.05){
+      // Keep incoming diagonal momentum until past the center of the pack.
+      let front=boulders[0].y-boulders[0].ry-(s+b.y)
+      let force=(1-ease((age-1.35)/.7))*ease((b.side*(b.x-lane)+55)/65)*(t>27.8?ease((front-30)/250):1)
+      vx=mix(vx,-b.side*166,force)
+      vy=mix(vy,b.entry*155,force*.85)
+     }
+     if(dog){
+      let ahead=shepherd(t+.32,sign),dx=b.x-ahead.x,dy=b.y-ahead.y,dist=Math.hypot(dx,dy*.70)
+      let k=ease((148-dist)/102)
+      vx+=k*(Math.sign(dx)||1)*147
+      vy+=k*40*clamp(dy/55,-1,1)
+     }
      if(wolf){
       let dx=b.x-wolf.x,dy=b.y-wolf.y,dist=Math.hypot(dx,dy)
       b.alarm=Math.max(b.fear,ease((217-dist)/160))
-      let alarmScale=trail?(1-.78*ease((t-49)/6))*ease((57-t)/2):1
+      let alarmScale=trail?(1-.78*ease((t-49)/4))*ease((56-t)/2):1
       vx+=b.alarm*231*clamp(dx/60,-1,1)*alarmScale
       vy+=b.alarm*116*clamp((dy+49)/70,.15,1)*alarmScale
       if(dist<70)vx+=(Math.sign(dx)||1)*156*alarmScale
@@ -315,6 +354,13 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
      }
      if(d<(o.r+18)**2){let k=(o.r+18)/Math.sqrt(d||.001);b.x=o.x+x*k;b.y=o.y-s+y*k}
     }
+    if(dog){
+     let dx=b.x-dog.x,dy=b.y-dog.y
+     if((dx/27)**2+(dy/44)**2<1){
+      let reach=27*Math.sqrt(Math.max(0,1-(dy/44)**2))
+      b.x=dog.x+(Math.sign(dx)||1)*reach
+     }
+    }
     if(wolf){
      let dx=b.x-wolf.x,dy=b.y-wolf.y
      if(Math.abs(dx)<31&&Math.abs(dy)<49){
@@ -335,6 +381,13 @@ function simulate(seed,hard=false,runSeed=seed,trail=false){
   }
   if(t<homeRun)for(let b of flock)b.y=Math.max(b.lastY-(duel?advance:span*step*.94),b.y)
   if(t>38&&t<55)for(const b of flock)for(const o of boulders)if(o.kind)deflect(b,o,s)
+  if(dog)for(const b of flock){
+   let dy=b.y-dog.y,dx=b.x-dog.x
+   if(Math.abs(dy)<44){
+    const reach=27*Math.sqrt(1-(dy/44)**2)
+    if(Math.abs(dx)<reach)b.x=dog.x+(Math.sign(dx)||1)*reach
+   }
+  }
   let frame=new Float32Array(flock.length*3)
   flock.forEach((b,i)=>{
    b.angle=mix(b.angle,clamp(Math.atan2((b.x-b.lastX)*hz,Math.max(45,span+(b.y-b.lastY)*hz)),-.9,.9),.26)

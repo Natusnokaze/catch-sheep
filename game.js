@@ -43,7 +43,7 @@ function nextRun(n){
   setTimeout(()=>{if(job===upcoming)done(simulate(seed,true,runSeed,trail))},5)
  }
  try{
-  let w=job.worker=new Worker('worker.js?v=9.1&mode=wolf')
+  let w=job.worker=new Worker('worker.js?v=9.2&mode=wolf')
   w.onmessage=e=>done(e.data)
   w.onerror=fallback
   w.postMessage({seed,hard:true,runSeed,trail})
@@ -64,7 +64,7 @@ function prepare(){
  function done(data){if(seed!==seedToken)return;Object.assign(world,data);if(duel)prediction=rankRace(world.frames,world.path)[0];ready=true;loading=false;if(waiting)start()}
  function fallback(){if(!ready&&day===activeDate)done(simulate(seed,hard))}
  try{
-  if(!worker||!duel){worker?.terminate();worker=new Worker('worker.js?v=9.1'+(duel?'&mode=duel':wolfMode?'&mode=wolf':''))}
+  if(!worker||!duel){worker?.terminate();worker=new Worker('worker.js?v=9.2'+(duel?'&mode=duel':wolfMode?'&mode=wolf':''))}
   worker.onmessage=e=>{if(e.data.seed!==seed)return;if(!duel)worker.terminate();done(e.data)}
   worker.onerror=()=>{worker.terminate();worker=null;fallback()};worker.postMessage({seed,hard})
  }catch{setTimeout(fallback,5)}
@@ -192,8 +192,8 @@ function scene(now){
  C.translate(0,-s)
  if(wolfMode&&t>=(world.trail?45:50)&&t<(world.trail?57:57.55)){
   let h=hunter(t,world.sign,world.trail),next=hunter(t+.04,world.sign,world.trail)
-  C.save();C.globalAlpha=1-ease((t-(world.trail?55:57))/(world.trail?2:.55))
-  drawHunter(h.x,-h.y,Math.atan2(next.x-h.x,8.2),t*19,1.04)
+  C.save();C.globalAlpha=world.trail?1:1-ease((t-57)/.55)
+  drawHunter(h.x,-h.y,world.trail&&t>=54.05?mix(Math.atan2(next.x-h.x,8.2),Math.atan2(next.x-h.x,next.y-h.y),ease((t-54.05)/.45)):Math.atan2(next.x-h.x,8.2),t*19,1.04)
   C.restore()
  }
  let f=t*hz,idx=Math.floor(f),u=f-idx,p=world.frames[idx],q=world.frames[Math.min(idx+1,hz*finish)],count=p.length/3,settle=ease((t-58.2)/1.8)
@@ -201,6 +201,10 @@ function scene(now){
   let a=i*3,x=mix(p[a],q[a],u)+3*settle,y=-mix(p[a+1],q[a+1],u)+4*settle,angle=mix(p[a+2],q[a+2],u)
   lamb(x,y,angle,t*(14+i%5*.54)+i*2.1+(wolfMode?(world.trail?7*clamp(t-45,0,4)+7*(clamp(t-49,0,6)-clamp(t-49,0,6)**2/12):Math.max(0,t-50)*7):0),(1-settle)*(clock<0?0:1),duel?.63+.37*(1-ease(t/8))+.19*settle:hard?.83+.17*(1-ease(t/10))-.01*settle:1-.18*settle)
   if(!duel&&i===target&&(clock<0||replay))focus(x,y,t,1-.19*settle)
+ }
+ if(world.trail&&t>=53&&t<56.65){
+  let d=shepherd(t,world.sign),n=shepherd(t+.035,world.sign)
+  drawShepherd(d.x,-d.y,Math.atan2(n.x-d.x,n.y-d.y),t*22)
  }
  if(sunMode&&['running','paused'].includes(mode))sunTrail(t,z,cx)
  if(duel&&(clock<0||replay)){

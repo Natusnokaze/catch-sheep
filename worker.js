@@ -1,4 +1,4 @@
-importScripts('motion.js?v=9.1')
+importScripts('motion.js?v=9.2')
 onmessage=e=>{
  const {seed,hard,runSeed,trail}=e.data
  const {frames,slots}=simulate(seed,hard,runSeed,trail)
