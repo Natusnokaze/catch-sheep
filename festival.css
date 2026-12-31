@@ -31,3 +31,5 @@
 @media(max-height:730px){.fNav{bottom:1.6%}.fHead{top:12%}.fNav p{margin:0 0 8px;font-size:14px}.fOptions button{padding:7px 0;font-size:14px}.fPlay{padding:10px}.fLinks{margin-top:10px}.fOutcome small{font-size:12px}.fCount span{padding:3px 0}.fOutcome{top:.8%}}
 @media(max-height:580px){.fNav p{display:none}.fNav{bottom:1%}.fOptions{margin-bottom:5px}.fHead div{display:none}.fLinks{margin-top:5px}.fPlay{padding:6px;font-size:17px}.fOutcome small{display:none}}
 .soundRow{display:flex;gap:10px;justify-content:center;margin-bottom:8px}.sheet .retry{display:block;margin:18px auto 0}.fOutcome strong{font-size:clamp(16px,min(5.3vw,3dvh),24px)}
+
+.thirdChallenge{pointer-events:auto;background:linear-gradient(#ffe7a4,#ffca61);color:#41321b!important;font-weight:700;border:1px solid #fff0bf;border-radius:25px;padding:11px 19px!important;box-shadow:0 4px 15px #493b1c55}.actions+.thirdChallenge{position:absolute;bottom:calc(max(2.4%,env(safe-area-inset-bottom)) + 50px);left:50%;transform:translateX(-50%);white-space:nowrap}.posterBackdrop:has(.thirdChallenge) img{width:min(85vw,49dvh,465px)}

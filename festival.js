@@ -1,9 +1,10 @@
 const blessings=['一羊来富','二羊临春','三羊开泰']
 const springType='Spring,"Songti SC","STKaiti",serif'
-let level=3,lights=[],picks=[],answers=[],hits=0,winAt=0,replayIndex=-1,cardData=null,historyCard=null
+let level=3,lights=[],picks=[],answers=[],hits=0,winAt=0,replayIndex=-1,cardData=null,historyCard=null,goldHistoryCard=null
 if(sunMode){
  document.title='抓住那只羊 · 云岭牧场'
  try{historyCard=JSON.parse(localStorage.springWin||'null')}catch{}
+ try{goldHistoryCard=JSON.parse(localStorage.springGoldWin||'null')}catch{}
 }
 function festivalHelp(){
  mode='help'
@@ -57,8 +58,9 @@ function newSunRound(){
  picks=[];answers=lights.map(l=>l.slot);hits=0;cardData=null;replayIndex=-1
 }
 function sunHint(){
- if(clock<0)return (level>1?'第二关 · 各盯一只　':'第二关 · 准备接福　')+'<b>'+Math.ceil(-clock)+'</b>'
- if(clock>=(world.trail?45:50)&&clock<(world.trail?46.5:51.5))return '狼来了！'
+ if(clock<0)return (world.third?'第三关':'第二关')+' · '+(level>1?'各盯一只　':'准备接福　')+'<b>'+Math.ceil(-clock)+'</b>'
+ if(world.third&&((clock>=43&&clock<44.5)||(clock>=47&&clock<48.5)))return clock<47?'狼来了！':'第二只狼来了！'
+ if(!world.third&&clock>=(world.trail?45:50)&&clock<(world.trail?46.5:51.5))return '狼来了！'
  if(clock>=57)return '等羊群停稳，再选小羊'
  let n=lights.filter(l=>l.hit<=clock).length
  return n===0?'跟着阳光看':('已落下　'+n+' / '+level+'　粒阳光')
@@ -137,7 +139,7 @@ function sunTrail(t,z,cx){
     C.globalAlpha=ease(age/.32)
     sunDisc(X,Y,8.5+1.4*Math.sin(t*5),t*3);C.restore()
    }else{
-    let a=age-1.47,fade=1-ease((a-.98)/.55),radius=(.83+.17*(1-ease(t/10)))*z
+    let a=age-1.47,fade=1-ease((a-.98)/.55),radius=(.83+.17*(1-ease(t/10)))*z*(world.third?.92:1)
     C.save();C.globalAlpha=fade
     let rad=radius*25+9
     oval(x,y,rad,rad,shade(x,y,rad,'#ffdb5099','#ffb92477','#ffaf0000'))
@@ -163,18 +165,19 @@ function sunTrail(t,z,cx){
  }
  C.restore()
 }
-const chapters=[0,39,44.4,49.5]
+const chapters=[0,39,44.4,49.5],thirdChapters=[0,10,20,43]
 function sunReplayBar(){
  let div=document.createElement('div');div.className='sunReplay'
- if(level===1)div.innerHTML=['开场','草堆','栅栏','倒木'].map((name,i)=>'<button onclick="sunSeek('+i+')">'+name+'</button>').join('')
+ if(world.third&&level===1)div.innerHTML=['开场','岩石','分岔','双狼'].map((name,i)=>'<button onclick="sunSeek('+i+')">'+name+'</button>').join('')
+ else if(level===1)div.innerHTML=['开场','草堆','栅栏','倒木'].map((name,i)=>'<button onclick="sunSeek('+i+')">'+name+'</button>').join('')
  else div.innerHTML='<button onclick="sunSeek(-1)">全部</button>'+lights.map((l,i)=>'<button onclick="sunSeek('+i+')">第'+(i+1)+'只</button>').join('')
  layer.append(div);sunReplayTime(clock)
 }
 function sunReplayTime(t){
- document.querySelectorAll('.sunReplay button').forEach((b,i)=>b.classList.toggle('active',level===1?i===chapters.filter(x=>x<=t).length-1:i-1===replayIndex))
+ document.querySelectorAll('.sunReplay button').forEach((b,i)=>b.classList.toggle('active',level===1?i===(world.third?thirdChapters:chapters).filter(x=>x<=t).length-1:i-1===replayIndex))
 }
 function sunSeek(i){
- if(level===1){replayIndex=-1;clock=chapters[i];last=performance.now();return}
+ if(level===1){replayIndex=-1;clock=(world.third?thirdChapters:chapters)[i];last=performance.now();return}
  replayIndex=i;clock=i<0?0:lights[i].from;last=performance.now()
 }
 function sunChoose(){
@@ -208,26 +211,26 @@ function sunRings(){
  C.save()
  const show=mode==='result'?[...new Set(picks.concat(answers))]:picks
  for(let i of show){
-  let p=pens[i]
+  let p=activePens()[i],h=world.third?32:44
   C.strokeStyle=mode==='result'?'#fffcec':'#fff3a4'
-  C.lineWidth=2.4;C.strokeRect(p.x-19.9,-p.y-20.4,39.8,40.8)
-  C.beginPath();C.arc(p.x+3,-p.y+3.8,15.5,0,tau)
+  C.lineWidth=2.4;C.strokeRect(p.x-19.9,-p.y-h/2+1.6,39.8,h-3.2)
+  C.beginPath();C.arc(p.x+3,-p.y+3.8,world.third?12:15.5,0,tau)
   C.lineWidth=2;C.strokeStyle=mode==='result'&&!answers.includes(i)?'#c33825':'#da7900';C.stroke()
-  oval(p.x+14.5,-p.y-14.5,6.2,6.2,'#193e2a')
+  oval(p.x+14.5,-p.y-(world.third?9:14.5),6.2,6.2,'#193e2a')
   C.fillStyle='#fff8da';C.font='bold 10px system-ui';C.textAlign='center'
-  C.fillText(mode==='result'?(answers.includes(i)?answers.indexOf(i)+1:'×'):'✓',p.x+14.5,-p.y-11)
+  C.fillText(mode==='result'?(answers.includes(i)?answers.indexOf(i)+1:'×'):'✓',p.x+14.5,-p.y-(world.third?5.5:11))
  }
  C.restore()
 }
 function submitSun(){
  if(mode!=='choose'||picks.length!==level||new Set(picks).size!==level)return
  hits=picks.filter(i=>answers.includes(i)).length
- sprint.log(level,hits,true)
+ if(world.third){try{let r=JSON.parse(localStorage.thirdResults||'[]'),v=r[level-1]??={all:0,won:0,best:0};v.all++;v.best=Math.max(v.best,hits);if(hits===level)v.won++;localStorage.thirdResults=JSON.stringify(r)}catch{}}else sprint.log(level,hits,true)
  if(hits!==level){sunResult();return}
  if(!herd[activeDate])herd[activeDate]=prize
- cardData={n:level,day:activeDate,nums:answers.map(i=>i+1)}
- historyCard=cardData
- try{localStorage.wool27=JSON.stringify(herd);localStorage.springWin=JSON.stringify(cardData)}catch{saved=false}
+ cardData={n:level,day:activeDate,nums:answers.map(i=>i+1),...(world.third?{third:true}:{})}
+ if(world.third)goldHistoryCard=cardData;else historyCard=cardData
+ try{localStorage.wool27=JSON.stringify(herd);localStorage[world.third?'springGoldWin':'springWin']=JSON.stringify(cardData)}catch{saved=false}
  mode='sunrise';layer.innerHTML='';winAt=performance.now()/1000;sounds.win()
 }
 function teamMessage(found,total){
@@ -236,11 +239,12 @@ function teamMessage(found,total){
  if(found===2)return '两份福气到家了，还差一只！'
  return total===2?'一份福气到家了，还差一只！':'第一份福气到家了，还有两只！'
 }
+const challengeButton=()=>'<button class="thirdChallenge" onclick="beginThird()">挑战第三关 · 128只羊</button>'
 function sunResult(){
  clock=60;mode='result';replay=false;replayIndex=-1
  let ok=hits===level
- layer.innerHTML=`<div class="fade dark"></div><div class="fOutcome"><strong>${ok?blessings[level-1]+' · 全部找回！':teamMessage(hits,level)}</strong><div>阳光落在 ${answers.map(i=>i+1).join('、')} 号</div><small>${ok?(saved?'今日小羊「'+herd[activeDate].name+'」已在牧场':'本次记录未能保存，请先存下海报'):(level>1?'下局换个顺序，每人认领一粒阳光':'绿色选对　<i>金色漏选</i>　红色选错')}</small></div>
- <div class="actions"><button aria-label="首页" onclick="home()">${icon('back')}</button><button onclick="start(true)">回放</button>${ok?'<button onclick="showPoster(false)">晒海报</button>':'<button onclick="start(true,48)">看追逐</button>'}<button class="play" onclick="start()">再来一局</button></div>`
+ layer.innerHTML=`<div class="fade dark"></div><div class="fOutcome"><strong>${ok?blessings[level-1]+(world.third?' · 金色典藏':' · 全部找回！'):teamMessage(hits,level)}</strong><div>阳光落在 ${answers.map(i=>i+1).join('、')} 号</div><small>${ok?(saved?'今日小羊「'+herd[activeDate].name+'」已在牧场':'本次记录未能保存，请先存下海报'):(level>1?'下局换个顺序，每人认领一粒阳光':'绿色选对　<i>金色漏选</i>　红色选错')}</small></div>
+ <div class="actions"><button aria-label="首页" onclick="home()">${icon('back')}</button><button onclick="start(true)">回放</button>${ok?'<button onclick="showPoster(false)">晒海报</button>':'<button onclick="start(true,48)">看追逐</button>'}<button class="play" onclick="start()">${world.third?'重试第三关':'再来一局'}</button></div>${ok&&!world.third?challengeButton():''}`
 }
 function sunRise(now){
  let t=now-winAt
@@ -248,7 +252,7 @@ function sunRise(now){
  C.setTransform(density*unit,0,0,density*unit,W*density/2,H*density/2)
  C.fillStyle='rgba(16,50,41,'+(.92*ease(t/2.2))+')';C.fillRect(-W/unit,-H/unit,W*2/unit,H*2/unit)
  for(let [i,id] of answers.entries()){
-  let a=ease((t-.12*i)/1.7),p=pens[id]
+  let a=ease((t-.12*i)/1.7),p=activePens()[id]
   let x=mix(p.x,0,a)+35*(i-(level-1)/2)*Math.sin(a*Math.PI),y=mix(-p.y,-92,a)
   if(a<1)sunDisc(x,y,8+6*a,t)
  }
@@ -270,9 +274,9 @@ function poster(data){
   function textLine(txt,y,size,color,serif=true){
    C.fillStyle=color;C.textAlign='center';C.font='700 '+size+'px '+(serif?springType:'system-ui');C.fillText(txt,180,y)
   }
-  const red='#a02b1f',gold='#ffdc8e',cream='#fff2c9'
+  const red=data.third?'#77501c':'#a02b1f',gold='#ffdc8e',cream='#fff2c9'
   let sky=C.createLinearGradient(0,0,0,310)
-  sky.addColorStop(0,'#fff6d6');sky.addColorStop(.62,'#ffdb86');sky.addColorStop(1,'#ec7835')
+  sky.addColorStop(0,'#fff6d6');sky.addColorStop(.62,'#ffdb86');sky.addColorStop(1,data.third?'#bd8a30':'#ec7835')
   C.fillStyle=sky;C.fillRect(0,0,360,480)
   C.save();C.translate(180,218)
   for(let i=0;i<72;i++){C.rotate(tau/72);line(0,84,0,i%2?107:99,.6,'#dc7937')}
@@ -292,13 +296,13 @@ function poster(data){
     oval(a,y,36,3,'#fff3c4');oval(a-10,y-3,11,6,'#fff3c4');oval(a+6,y-4,9,10,'#fff3c4')
    }
   }
-  textLine('抓 住 那 只 羊',46,12,red)
+  textLine(data.third?'✦　金 色 典 藏　✦':'抓 住 那 只 羊',46,12,red)
   textLine(blessings[n-1],99,46,red)
   textLine('✦   '+data.day.replaceAll('-',' . ')+'   ✦',123,11,'#964523',false)
   for(let j=0;j<3;j++){
    C.beginPath();C.moveTo(0,480)
    for(let i=0;i<=360;i+=2)C.lineTo(i,241+j*24+Math.cos((i-180)/49+j*1.5)*18+7*Math.sin(i/28+j))
-   C.lineTo(360,480);C.fillStyle=['#da7a34','#b64627','#8d221d'][j];C.fill()
+   C.lineTo(360,480);C.fillStyle=(data.third?['#b78938','#8d6226','#543b16']:['#da7a34','#b64627','#8d221d'])[j];C.fill()
    C.strokeStyle='#f7bf66';C.lineWidth=1.25;C.stroke()
   }
   for(let i=0;i<24;i++)star(22+(i*53)%316,273+(i*47)%55,i%3+1,gold)
@@ -324,7 +328,7 @@ function poster(data){
   if(n===3){mascot(96,259,.99,-.15);mascot(264,259,.99,.15);mascot(180,271,.82,0)}
   else if(n===2){mascot(128,258,1.16,.09);mascot(232,258,1.16,-.09)}
   else mascot(180,254,1.38,0)
-  textLine('从 88 只羊里，找回了'+['一','两','三'][n-1]+'只福羊',348,16,cream,false)
+  textLine(data.third?'60 秒 · 128 只羊 · 找回 '+n+' 只福羊':'从 88 只羊里，找回了'+['一','两','三'][n-1]+'只福羊',348,data.third?15:16,cream,false)
   textLine('—   '+data.nums.map(i=>i+'号').join('   ·   ')+'   —',372,12,gold,false)
   textLine('愿新的一年',406,14,cream)
   textLine('我们依然能在人海中一眼找到彼此',433,16,cream)
@@ -333,12 +337,12 @@ function poster(data){
   C.strokeStyle='#ffdf87';C.lineWidth=.6;C.strokeRect(12,12,336,456)
  })
 }
-function showPoster(old){
- let data=old?historyCard:cardData
+function showPoster(old,gold=false){
+ let data=old?(gold?goldHistoryCard:historyCard):cardData
  if(old&&data)level=data.n
  if(!data)return
  let picture=poster(data).toDataURL('image/png')
  mode='poster'
- layer.innerHTML=`<div class="posterBackdrop"><img alt="${blessings[data.n-1]}成就海报"><p>长按图片可保存到相册</p><div><button onclick="${old?'home()':'sunResult()'}">${old?'回首页':'看结果'}</button><a download="${blessings[data.n-1]}-${data.day}.png">保存海报</a>${old?'':'<button onclick="start()">再来一局</button>'}</div></div>`
+ layer.innerHTML=`<div class="posterBackdrop"><img alt="${blessings[data.n-1]}${data.third?'金色典藏':'成就'}海报"><p>长按图片可保存到相册</p><div><button onclick="${old?'home()':'sunResult()'}">${old?'回首页':'看结果'}</button><a download="${blessings[data.n-1]}${data.third?'-金色典藏':''}-${data.day}.png">保存海报</a>${old?'':data.third?'<button onclick="home()">回首页</button>':'<button onclick="start()">再来一局</button>'}</div>${!old&&!data.third?challengeButton():''}${old&&goldHistoryCard&&!gold?'<button onclick="showPoster(true,true)">金色典藏</button>':''}${old&&gold&&historyCard?'<button onclick="showPoster(true)">普通纪念卡</button>':''}</div>`
  layer.querySelector('img').src=picture;layer.querySelector('a').href=picture
 }

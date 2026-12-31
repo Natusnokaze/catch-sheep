@@ -136,7 +136,7 @@ function terrain(scene,s,cx,viewW,viewH,cover){
   edge(1,25,'#265d291b');edge(1,14,'#2a622121')
   for(let i=Math.floor(low/27)-3;i<=high/27+3;i++){
    let y=i*27,x=pos(y),next=pos(y+27),r=random(i*47813+sign*4147)
-   let gate=!cover&&(scene.trail?[[7,-1],[16,1],[26,0]].some(([t,side])=>(!side||side===sign)&&y>=distance(t,true)-175&&y<=distance(t+2.7,true)+175):wavesAt.some(t=>Math.abs(y-span*(t+.52))<110+2.9*t))
+   let gate=!cover&&(scene.trail?(scene.third?[[6,-1],[13,1],[20,0],[27,0]]:[[7,-1],[16,1],[26,0]]).some(([t,side])=>(!side||side===sign)&&y>=distance(t,true)-175&&y<=distance(t+2.7,true)+175):wavesAt.some(t=>Math.abs(y-span*(t+.52))<110+2.9*t))
    if(!gate){
     line(x+4,-y+5,next+4,-y-22,4,'#30441672')
     line(x,-y,next,-y-27,4.8,'#694831');line(x-1,-y,next-1,-y-27,2.8,'#dfb47b')
@@ -165,7 +165,7 @@ function terrain(scene,s,cx,viewW,viewH,cover){
 let cache=new Map(),signature=''
 function landscape(scene,s,cx,vw,vh,cover){
  const half=Math.max(320,Math.ceil((vw+90)/160)*160),depth=192,res=half<=480?2:1.5
- const key=[activeDate,seedToken,half,cover].join('-')
+ const key=[activeDate,seedToken,half,cover,scene.third].join('-')
  if(signature!==key){cache.clear();signature=key}
  let lo=Math.floor((s-vh)/depth),hi=Math.floor((s+vh)/depth)
  for(let j of cache.keys())if(j<lo-1||j>hi+1)cache.delete(j)
@@ -234,7 +234,7 @@ function drawHunter(x,y,rot,beat,k=1){
 }
 
 // User-approved GIF: eight original transparent, equally registered frames.
-const collieAtlas=new Image();collieAtlas.src='collie-run-v932.png?v=10.0'
+const collieAtlas=new Image();collieAtlas.src='collie-run-v932.png?v=11.0'
 function drawShepherd(x,y,rot,beat){
  if(!collieAtlas.complete||!collieAtlas.naturalWidth)return
  const frame=Math.floor(beat/(22*.08))%8
