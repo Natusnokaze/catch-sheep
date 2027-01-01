@@ -1,4 +1,4 @@
-const hard=true,layer=document.querySelector('#layer')
+const hard=true,layer=document.querySelector('#layer'),activeDate=new Date().toISOString().slice(0,10)
 let mode='home',players=3,world=shape(1),clock=0,last=0,worker=null,seedToken=0,memoryAt=0,picks=[],lastPick=-Infinity,round=0
 function modal(title,body){layer.innerHTML='<div class="modal"><section class="sheet"><h2>'+title+'</h2>'+body+'</section></div>'}
 function soundButton(){return '<button class="audio" data-sound onclick="sounds.toggle()">'+sounds.label()+'</button>'}
