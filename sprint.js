@@ -133,7 +133,8 @@ h1{font:700 55px/1.2 Spring,serif;letter-spacing:2px;color:#fff6cc;margin:0;text
 .menu b{font:700 26px/1.2 Spring,serif;letter-spacing:2px}
 .menu span{background:#31624a;color:#fff7d4;font-size:15px;border-radius:20px;padding:7px 13px}
 .menu button:nth-child(2) span{background:#995522}
-.menu button:last-child span{background:#b73721}
+.menu button:nth-child(3) span{background:#b73721}
+.menu button:nth-child(4){height:56px;padding:8px 16px}.menu button:nth-child(4) b{font-size:22px;letter-spacing:1px}.menu button:nth-child(4) span{font-size:12px;padding:6px 8px;background:#315d40}
 .cover{top:100px}
 .cover h1{font-size:57px;letter-spacing:3px;text-shadow:0 2px #934316,0 4px #742f19,0 8px 13px #123429}
 .cover .ribbon{margin-top:18px}
@@ -195,7 +196,7 @@ function modes(){
  ui.innerHTML=`<header><button onclick="sprint.home()">返回</button><button onclick="sprint.tools()">更多</button></header>
  <div class="hero"><h1>抓住那只羊</h1><div class="ribbon">选择模式</div></div>
  <div class="tip">盯住被阳光照亮的羊，进圈后找出来</div>
- <div class="menu">${names.map((name,i)=>`<button onclick="sprint.start(${i+1})"><b>${name}</b><span>${['单人模式','双人模式','三人模式'][i]}</span></button>`).join('')}</div>`
+ <div class="menu">${names.map((name,i)=>`<button onclick="sprint.start(${i+1})"><b>${name}</b><span>${['单人模式','双人模式','三人模式'][i]}</span></button>`).join('')}<button onclick="location.href='family/'"><b>合家欢竞技</b><span>1～10人 · 36只羊</span></button></div>`
 }
 function tools(){
  state='info'
