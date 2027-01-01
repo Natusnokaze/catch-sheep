@@ -28,14 +28,15 @@ try{herd=JSON.parse(localStorage.wool27||'{}')}catch{saved=false}
 let upcoming=null,thirdUpcoming=null,roundStage=2
 const runCache=stage=>stage===3?thirdUpcoming:upcoming
 function setRunCache(stage,job){if(stage===3)thirdUpcoming=job;else upcoming=job}
-const activePens=()=>world?.third?pensThird:pens
+const activePens=()=>world?.peak?Peak.pens:world?.third?pensThird:pens
+const compactPens=()=>world?.third&&!world?.peak
 function nextRun(n,stage=2){
  const day=datestr(),trail=true,third=stage===3
  const cached=runCache(stage)
  if(cached&&cached.day===day&&cached.trail===trail&&cached.third===third)return cached
  cached?.worker?.terminate()
  const seed=+day.replaceAll('-',''),runSeed=Math.floor(Math.random()*4294967296)
- let job={day,trail,third,seed,runSeed,worker:null,data:null};setRunCache(stage,job)
+ let job={day,trail,third,seed,runSeed,worker:null,data:null};if(third){Peak.init();peakAudio.prepare()}setRunCache(stage,job)
  function done(data){
   job.worker?.terminate();job.worker=null
   if(runCache(stage)!==job)return
@@ -44,13 +45,13 @@ function nextRun(n,stage=2){
  }
  function fallback(){
   job.worker?.terminate();job.worker=null
-  setTimeout(()=>{if(job===runCache(stage))done(simulate(seed,true,runSeed,trail,third))},5)
+  setTimeout(()=>{if(job===runCache(stage))done(third?Peak.simulate(runSeed,true):simulate(seed,true,runSeed,trail,third))},5)
  }
  try{
-  let w=job.worker=new Worker('worker.js?v=12.0&mode=wolf')
+  let w=job.worker=new Worker(third?'peak-worker.js?v=13.0':'worker.js?v=12.0&mode=wolf')
   w.onmessage=e=>done(e.data)
   w.onerror=fallback
-  w.postMessage({seed,hard:true,runSeed,trail,third})
+  w.postMessage({seed:third?runSeed:seed,hard:true,runSeed,trail,third})
  }catch{fallback()}
  return job
 }
@@ -105,8 +106,12 @@ function start(review=false,from=0,slow=false){
   if(!job.data){
    waiting=true;mode='help';modal('羊群正在集合…','<button onclick="home()">返回首页</button>');return
   }
-  world=Object.assign(shape(job.seed,job.trail,job.third),job.data)
-  seedToken=job.runSeed;ready=true;setRunCache(roundStage,null);primeSpringAnimals()
+  if(job.third&&!Peak.init().loaded()){
+   waiting=true;mode='help';modal('野牛正在集合…','<button onclick="home()">返回首页</button>');
+   Peak.init().ready(()=>{if(waiting&&roundStage===3&&Peak.init().loaded())start();else if(waiting)modal('野牛动画未加载','<button onclick="location.reload()">重新加载</button>')});return
+  }
+  world=job.third?Object.assign(Peak.shape(job.runSeed),job.data,{third:true,peak:true,peakSeed:job.runSeed}):Object.assign(shape(job.seed,job.trail,job.third),job.data)
+  seedToken=job.runSeed;ready=true;setRunCache(roundStage,null);if(!job.third)primeSpringAnimals()
   if(typeof Worker!=='undefined'){nextRun(level,roundStage);if(roundStage===2)nextRun(level,3)}
  }
  if(!ready){waiting=true;mode='help';modal(duel?'正在挑选对手…':'羊群正在集合…','<button onclick="home()">返回</button>');return}
@@ -116,7 +121,7 @@ function start(review=false,from=0,slow=false){
  clock=review?from:sunMode?-2:-3;mode='running';last=performance.now();hud();if(slow)layer.querySelector('.actions button:last-child').textContent='0.25×'
 }
 function hud(){
- layer.innerHTML=`<div class="fade dark"></div><div class="top hud"><span><strong id="count">5</strong> / ${world.third?128:88} 只</span><span>${replay?'回放':'剩余'}　<strong id="time">60.0</strong> 秒</span><button aria-label="暂停" onclick="pause()">${icon('pause')}</button><div class="bar"><i id="progress"></i></div></div>${replay?'<div class="actions"><button onclick="result()">退出</button><input aria-label="回放进度" type="range" min="0" max="60" step=".05" oninput="clip=false;clock=+this.value"><button onclick="clip=false;rate=rate===1?.5:rate===.5?.25:1;this.textContent=rate+\'×\'">1×</button></div>':'<div class="status" id="hint"></div>'}`
+ layer.innerHTML=`<div class="fade dark"></div><div class="top hud"><span><strong id="count">5</strong> / ${world.third&&!world.peak?128:88} 只</span><span>${replay?'回放':'剩余'}　<strong id="time">60.0</strong> 秒</span><button aria-label="暂停" onclick="pause()">${icon('pause')}</button><div class="bar"><i id="progress"></i></div></div>${replay?'<div class="actions"><button onclick="result()">退出</button><input aria-label="回放进度" type="range" min="0" max="60" step=".05" oninput="clip=false;clock=+this.value"><button onclick="clip=false;rate=rate===1?.5:rate===.5?.25:1;this.textContent=rate+\'×\'">1×</button></div>':'<div class="status" id="hint"></div>'}`
  if(sunMode&&replay)sunReplayBar()
 }
 function pause(){
@@ -153,13 +158,13 @@ function result(){
 }
 canvas.addEventListener('click',e=>{
  if(mode!=='choose')return
- let third=world.third,rows=third?16:11,dy=third?32:44
+ let third=compactPens(),rows=third?16:11,dy=third?32:44
  let col=Math.floor((e.clientX-W/2)/unit/43+4),row=Math.floor((e.clientY-H/2)/unit/dy+rows/2)
  if(col>=0&&col<8&&row>=0&&row<rows)pick(row*8+col)
 })
 function grid(opacity){
  C.save();C.globalAlpha=opacity
- let h=world.third?32:44,hh=world.third?256:245
+ let h=compactPens()?32:44,hh=compactPens()?256:245
  C.fillStyle='#524027';C.fillRect(-175,-hh,350,hh*2)
  activePens().forEach((p,i)=>{
   let x=p.x-21.5,y=-p.y-h/2
@@ -172,15 +177,27 @@ function grid(opacity){
  C.restore()
 }
 function numbers(){
- C.font=(world.third?'800 11px':'800 14px')+' system-ui';C.textAlign='left';C.fillStyle='#272515'
- activePens().forEach((p,i)=>C.fillText(i+1,p.x-19,-p.y-(world.third?6:7)))
+ C.font=(compactPens()?'800 11px':'800 14px')+' system-ui';C.textAlign='left';C.fillStyle='#272515'
+ activePens().forEach((p,i)=>C.fillText(i+1,p.x-19,-p.y-(compactPens()?6:7)))
  if(sunMode){sunRings();return}
  if(mode==='result'){
   let g=pens[world.slots[target]]
   C.strokeStyle='#fff';C.lineWidth=3;C.strokeRect(g.x-20,-g.y-21,40,42)
  }
 }
+function peakScene(now){
+ const count=Peak.render(world,clock,(t,z,cx)=>{if(['running','paused'].includes(mode))sunTrail(t,z,cx)},grid,numbers);
+ if(mode==='sunrise')sunRise(now);
+ if(mode==='running'){
+  document.getElementById('count').textContent=count;
+  document.getElementById('time').textContent=(60-Math.max(0,clock)).toFixed(1);
+  document.getElementById('progress').style.width=100*Math.max(0,clock)/60+'%';
+  if(replay){layer.querySelector('input').value=Math.max(0,clock);sunReplayTime(clock)}
+  else{let hint=document.getElementById('hint'),msg=sunHint();if(hint.innerHTML!==msg)hint.innerHTML=msg}
+ }
+}
 function scene(now){
+ if(world?.peak&&!['home','farm','help','poster'].includes(mode))return peakScene(now);
  let cover=['home','farm','help','poster'].includes(mode),t=cover?0:Math.max(0,clock),z=cover?2.42:zoom(t),s=distance(t,world.trail),cx=world.path(s),scale=unit*z
  C.setTransform(density*scale,0,0,density*scale,density*W/2,density*H/2)
  C.translate(-cx,s)
@@ -237,7 +254,7 @@ function loop(ms){
  if(mode==='running'){
   clock=Math.min(60,clock+Math.max(0,(ms-last)/1000)*rate);last=ms
   if(clip&&clock>danger()+3){clip=false;rate=1;layer.querySelector('.actions button:last-child').textContent='1×'}
-  if(!replay){sounds.update(clock,60,world.trail,world.third)}
+  if(!replay){sounds.update(clock,60,world.trail,world.third,world.peak);if(world.peak)peakAudio.update(clock*.8)}
   if(clock>=60){if(replay)result();else choose()}
  }
  let size=W+'x'+H

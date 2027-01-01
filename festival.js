@@ -16,10 +16,12 @@ function festivalHelp(){
 }
 // Select only runners already on screen, scoring separation during each landing.
 function routePoint(w,id,t){
+ if(w.peak)return Peak.point(w,id,t);
  let f=clamp(t,0,60)*hz,k=Math.floor(f),p=w.frames[k],q=w.frames[Math.min(k+1,w.frames.length-1)],i=id*3
  return {x:mix(p[i],q[i],f-k),y:-mix(p[i+1],q[i+1],f-k),angle:mix(p[i+2],q[i+2],f-k)}
 }
 function planLights(w,n,rng=Math.random){
+ if(w.peak)return Peak.lightsFor(w,n);
  if(w.trail&&n===1){
   const ranked=rankTrial(w),valid=ranked.filter(a=>a.unsafe===0&&a.minStart>=18&&a.margin>=12)
   const pool=(valid.length?valid:ranked.filter(a=>a.unsafe===0)).slice(0,2)
@@ -59,7 +61,13 @@ function newSunRound(){
 }
 function sunHint(){
  if(clock<0)return (world.third?'第三关':'第二关')+' · '+(level>1?'各盯一只　':'准备接福　')+'<b>'+Math.ceil(-clock)+'</b>'
- if(world.third&&clock>=47&&clock<48.5)return '六狼围猎！';if(world.third&&clock>=51&&clock<52.3)return '六犬救场！'
+ if(world.peak){
+  const t=clock*.8;
+  if(t>=12.8&&t<17.05)return t<14.85?'天上有动静…':t<15.8?'老鹰俯冲！':'右边还有一只！';
+  if(t>=21.95&&t<26.45)return t<22.85?'听，蹄声！':t<24?'野牛来了！':t>=25.3?'还有一群！':'';
+  if(t>=29.55&&t<33.06)return '起风了…';
+  if(t>=38&&t<39.5)return '狼来了！';
+ }else if(world.third&&clock>=47&&clock<48.5)return '六狼围猎！';if(!world.peak&&world.third&&clock>=51&&clock<52.3)return '六犬救场！'
  if(!world.third&&clock>=(world.trail?45:50)&&clock<(world.trail?46.5:51.5))return '狼来了！'
  if(clock>=57)return '等羊群停稳，再选小羊'
  let n=lights.filter(l=>l.hit<=clock).length
@@ -118,10 +126,11 @@ function sunTrail(t,z,cx){
   if(age<0)continue
   if(!replay&&!l.rang){l.rang=true;sounds.ding()}
   if(age>3&&!replay)continue
-  let b=routePoint(world,l.id,t),k=ease((t-58.2)/1.8)
+  if(!routePoint(world,l.id,t))continue;
+  let b=routePoint(world,l.id,t),k=world.peak?Peak.settle(t):ease((t-58.2)/1.8)
   let x=(b.x-cx+3*k)*z,y=(b.y+4*k)*z
   if(age<3){
-   let dest=routePoint(world,l.id,l.hit),zx=zoom(l.hit),endX=(dest.x-world.path(distance(l.hit,world.trail)))*zx,endY=dest.y*zx
+   let dest=routePoint(world,l.id,l.hit),zx=world.peak?Peak.zoom(l.hit):zoom(l.hit),endX=(dest.x-world.path(world.peak?Peak.distance(l.hit):distance(l.hit,world.trail)))*zx,endY=dest.y*zx
    if(age<1.47){
     let u=clamp((age-.37)/1.1),side=idx%2?-1:1
     function at(v){
@@ -139,7 +148,7 @@ function sunTrail(t,z,cx){
     C.globalAlpha=ease(age/.32)
     sunDisc(X,Y,8.5+1.4*Math.sin(t*5),t*3);C.restore()
    }else{
-    let a=age-1.47,fade=1-ease((a-.98)/.55),radius=(.83+.17*(1-ease(t/10)))*z*(world.third?.92:1)
+    let a=age-1.47,fade=1-ease((a-.98)/.55),radius=(world.peak?Peak.size(t):(.83+.17*(1-ease(t/10)))*(world.third?.92:1))*z
     C.save();C.globalAlpha=fade
     let rad=radius*25+9
     oval(x,y,rad,rad,shade(x,y,rad,'#ffdb5099','#ffb92477','#ffaf0000'))
@@ -165,19 +174,20 @@ function sunTrail(t,z,cx){
  }
  C.restore()
 }
-const chapters=[0,39,44.4,49.5],thirdChapters=[0,13,31,47]
+const chapters=[0,39,44.4,49.5],thirdChapters=[0,13,31,47],peakChapters=[0,16,27.5,47.5]
 function sunReplayBar(){
  let div=document.createElement('div');div.className='sunReplay'
- if(world.third&&level===1)div.innerHTML=['开场','鹿群','追逐','六狼'].map((name,i)=>'<button onclick="sunSeek('+i+')">'+name+'</button>').join('')
+ if(world.peak&&level===1)div.innerHTML=['开场','飞鹰','野牛','狼来了'].map((name,i)=>'<button onclick="sunSeek('+i+')">'+name+'</button>').join('')
+ else if(world.third&&level===1)div.innerHTML=['开场','鹿群','追逐','六狼'].map((name,i)=>'<button onclick="sunSeek('+i+')">'+name+'</button>').join('')
  else if(level===1)div.innerHTML=['开场','草堆','栅栏','倒木'].map((name,i)=>'<button onclick="sunSeek('+i+')">'+name+'</button>').join('')
  else div.innerHTML='<button onclick="sunSeek(-1)">全部</button>'+lights.map((l,i)=>'<button onclick="sunSeek('+i+')">第'+(i+1)+'只</button>').join('')
  layer.append(div);sunReplayTime(clock)
 }
 function sunReplayTime(t){
- document.querySelectorAll('.sunReplay button').forEach((b,i)=>b.classList.toggle('active',level===1?i===(world.third?thirdChapters:chapters).filter(x=>x<=t).length-1:i-1===replayIndex))
+ document.querySelectorAll('.sunReplay button').forEach((b,i)=>b.classList.toggle('active',level===1?i===(world.peak?peakChapters:world.third?thirdChapters:chapters).filter(x=>x<=t).length-1:i-1===replayIndex))
 }
 function sunSeek(i){
- if(level===1){replayIndex=-1;clock=(world.third?thirdChapters:chapters)[i];last=performance.now();return}
+ if(level===1){replayIndex=-1;clock=(world.peak?peakChapters:world.third?thirdChapters:chapters)[i];last=performance.now();return}
  replayIndex=i;clock=i<0?0:lights[i].from;last=performance.now()
 }
 function sunChoose(){
@@ -211,14 +221,14 @@ function sunRings(){
  C.save()
  const show=mode==='result'?[...new Set(picks.concat(answers))]:picks
  for(let i of show){
-  let p=activePens()[i],h=world.third?32:44
+  let p=activePens()[i],h=compactPens()?32:44
   C.strokeStyle=mode==='result'?'#fffcec':'#fff3a4'
   C.lineWidth=2.4;C.strokeRect(p.x-19.9,-p.y-h/2+1.6,39.8,h-3.2)
-  C.beginPath();C.arc(p.x+3,-p.y+3.8,world.third?12:15.5,0,tau)
+  C.beginPath();C.arc(p.x+3,-p.y+3.8,compactPens()?12:15.5,0,tau)
   C.lineWidth=2;C.strokeStyle=mode==='result'&&!answers.includes(i)?'#c33825':'#da7900';C.stroke()
-  oval(p.x+14.5,-p.y-(world.third?9:14.5),6.2,6.2,'#193e2a')
+  oval(p.x+14.5,-p.y-(compactPens()?9:14.5),6.2,6.2,'#193e2a')
   C.fillStyle='#fff8da';C.font='bold 10px system-ui';C.textAlign='center'
-  C.fillText(mode==='result'?(answers.includes(i)?answers.indexOf(i)+1:'×'):'✓',p.x+14.5,-p.y-(world.third?5.5:11))
+  C.fillText(mode==='result'?(answers.includes(i)?answers.indexOf(i)+1:'×'):'✓',p.x+14.5,-p.y-(compactPens()?5.5:11))
  }
  C.restore()
 }
@@ -228,7 +238,7 @@ function submitSun(){
  if(world.third){try{let r=JSON.parse(localStorage.thirdResults||'[]'),v=r[level-1]??={all:0,won:0,best:0};v.all++;v.best=Math.max(v.best,hits);if(hits===level)v.won++;localStorage.thirdResults=JSON.stringify(r)}catch{}}else sprint.log(level,hits,true)
  if(hits!==level){sunResult();return}
  if(!herd[activeDate])herd[activeDate]=prize
- cardData={n:level,day:activeDate,nums:answers.map(i=>i+1),...(world.third?{third:true}:{})}
+ cardData={n:level,day:activeDate,nums:answers.map(i=>i+1),...(world.third?{third:true,...(world.peak?{sheep:88}:{})}:{})}
  if(world.third)goldHistoryCard=cardData;else historyCard=cardData
  try{localStorage.wool27=JSON.stringify(herd);localStorage[world.third?'springGoldWin':'springWin']=JSON.stringify(cardData)}catch{saved=false}
  mode='sunrise';layer.innerHTML='';winAt=performance.now()/1000;sounds.win()
@@ -328,7 +338,7 @@ function poster(data){
   if(n===3){mascot(96,259,.99,-.15);mascot(264,259,.99,.15);mascot(180,271,.82,0)}
   else if(n===2){mascot(128,258,1.16,.09);mascot(232,258,1.16,-.09)}
   else mascot(180,254,1.38,0)
-  textLine(data.third?'60 秒 · 128 只羊 · 找回 '+n+' 只福羊':'从 88 只羊里，找回了'+['一','两','三'][n-1]+'只福羊',348,data.third?15:16,cream,false)
+  textLine(data.third?'60 秒 · '+(data.sheep||128)+' 只羊 · 找回 '+n+' 只福羊':'从 88 只羊里，找回了'+['一','两','三'][n-1]+'只福羊',348,data.third?15:16,cream,false)
   textLine('—   '+data.nums.map(i=>i+'号').join('   ·   ')+'   —',372,12,gold,false)
   textLine('愿新的一年',406,14,cream)
   textLine('我们依然能在人海中一眼找到彼此',433,16,cream)

@@ -31,6 +31,7 @@ const sounds=(()=>{
   track.source.stop(ctx.currentTime+.11)
  }
  function stop(){
+  if(typeof peakAudio!=='undefined')peakAudio.stop();
   for(const track of fx)fade(track)
   fx.clear();fade(score);loop=score=null;duckUntil=0
  }
@@ -38,14 +39,14 @@ const sounds=(()=>{
   if(!ctx||!enabled)return
   duckUntil=Math.max(duckUntil,ctx.currentTime+seconds)
  }
- function update(t,end=60,trail=false,third=false){
+ function update(t,end=60,trail=false,third=false,peak=false){
   if(!ctx||t<0)return
   let wolfAt=third?43:trail?45:50,boost=third?0:trail?ease((t-45)/1.5)*(1-ease((t-49)/6)):ease(t-50)
   if(third&&t<1)paradePlayed.clear()
   if(t<wolfAt)howled=false
   if(t<47)howled2=false
   if(trail&&t<53)barked=0
-  if(wolfMode&&enabled){
+  if(wolfMode&&enabled&&!peak){
    if(!loop)loop=play('gallop',.1,true)
    if(loop){
     loop.gain.gain.value=(.085+.17*t/60+.11*boost)*(1-ease((t-end+1.4)/1.4))
@@ -74,6 +75,7 @@ const sounds=(()=>{
  }
  function toggle(){
   enabled=!enabled
+  if(typeof peakAudio!=='undefined'&&!enabled)peakAudio.stop();
   if(!enabled){for(const tr of fx)fade(tr);fx.clear();loop=null}else unlock()
   try{localStorage.wolfSound=enabled?'on':'off'}catch{}
   document.querySelectorAll('[data-sound]').forEach(el=>el.textContent=label())
@@ -87,5 +89,5 @@ const sounds=(()=>{
  function musicLabel(){return music?'音乐开':'音乐关'}
  function label(){return enabled?'音效开':'音效关'}
  function musicButton(){return '<button onclick="sounds.toggleMusic(this)">'+musicLabel()+'</button>'}
- return {ding:()=>{duck(.85);play('bell',.94)},unlock,update,stop,toggle,label,musicButton,toggleMusic,win:()=>{if(wolfMode)play('baa',.55)}}
+ return {context:()=>ctx,ding:()=>{duck(.85);play('bell',.94)},unlock,update,stop,toggle,label,musicButton,toggleMusic,win:()=>{if(wolfMode)play('baa',.55)}}
 })()
