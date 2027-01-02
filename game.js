@@ -6,267 +6,227 @@ const paths={
  play:'M6 3L21 12L6 21Z',pause:'M8 5V19M16 5V19',help:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M9 9Q9 6 12 6Q16 6 15 10Q15 11 12 13V14M12 17V17.4',
  back:'M4 12L12 4L20 12V21H15V15H9V21H4Z'}
 function icon(k){return '<svg viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'}
-let record=[0,0],duelSpent=false,seedToken=0,prediction,clip=false
-try{let a=JSON.parse(localStorage.duelRecord);if(Array.isArray(a)&&a.length===2&&a.every(Number.isSafeInteger))record=a}catch{}
-function score(){return '你　'+record[0]+'　∶　'+record[1]+'　AI'}
-function roundLabel(){return '<span class="versus">'+score()+'</span>'}
-function duelScore(win){
- record[win?0:1]++
- try{localStorage.duelRecord=JSON.stringify(record)}catch{}
- duelSpent=true
+const titles=['','一羊来富','云岭牧场','风起八十八'],badges=['','一羊来富','二羊临春','三羊开泰'],secs=[0,10,60,60],sizes=[0,6,88,88],labels=['','第一关','第二关','第三关']
+let mode='home',activeDate='solo',seedToken=0,world,clock=0,last=0,target=-1,selected=-1,replay=false,rate=1,previewChase=false,prior='',ticket=0,timer,perfect=false,session=false
+let book={at:1,awards:{}}
+try{book=JSON.parse(localStorage.getItem('soloTrials1'))||book}catch{}
+book.at=Math.max(1,Math.min(3,Number.isInteger(book.at)?book.at:1));if(!book.awards||typeof book.awards!=='object')book.awards={}
+function remember(){try{localStorage.setItem('soloTrials1',JSON.stringify(book))}catch{}}
+const jobs=new Map()
+function prepare(n){
+ if(jobs.has(n))return jobs.get(n)
+ const seed=Math.floor(Math.random()*2147483647)
+ const task=new Promise(resolve=>{
+  function fallback(){resolve({seed,offline:true})}
+  try{
+   const worker=new Worker('worker.js?v=14.0')
+   worker.onmessage=e=>{worker.terminate();resolve(e.data)}
+   worker.onerror=()=>{worker.terminate();fallback()}
+   worker.postMessage({seed,hard:true,stage:n})
+  }catch{fallback()}
+ })
+ jobs.set(n,task);return task
 }
-function danger(){
- let events=prediction.events
- if(!events.length)return 49
- return Math.max(0,events.reduce((x,y)=>x.severity>y.severity?x:y).t-1.2)
-}
-let mode='home' ,world,activeDate,prize,herd={},saved=true,loading=false,ready=false,waiting=false,clock=0,last=0,rate=1,replay=false,target=-1,selected=-1,message='',pauseFrom,worker,prior=-1
-const datestr=()=>new Date(Date.now()+28800000).toISOString().slice(0,10)
-try{herd=JSON.parse(localStorage.wool27||'{}')}catch{saved=false}
-// The terrain is daily. Runs have independent trajectories. Keep the last
-// completed world intact for replay while the next run loads off-thread.
-let upcoming=null,thirdUpcoming=null,roundStage=2
-const runCache=stage=>stage===3?thirdUpcoming:upcoming
-function setRunCache(stage,job){if(stage===3)thirdUpcoming=job;else upcoming=job}
-const activePens=()=>world?.peak?Peak.pens:world?.third?pensThird:pens
-const compactPens=()=>world?.third&&!world?.peak
-function nextRun(n,stage=2){
- const day=datestr(),trail=true,third=stage===3
- const cached=runCache(stage)
- if(cached&&cached.day===day&&cached.trail===trail&&cached.third===third)return cached
- cached?.worker?.terminate()
- const seed=+day.replaceAll('-',''),runSeed=Math.floor(Math.random()*4294967296)
- let job={day,trail,third,seed,runSeed,worker:null,data:null};if(third){Peak.init();peakAudio.prepare()}setRunCache(stage,job)
- function done(data){
-  job.worker?.terminate();job.worker=null
-  if(runCache(stage)!==job)return
-  job.data=data
-  if(waiting&&roundStage===stage&&!document.hidden)start()
- }
- function fallback(){
-  job.worker?.terminate();job.worker=null
-  setTimeout(()=>{if(job===runCache(stage))done(third?Peak.simulate(runSeed,true):simulate(seed,true,runSeed,trail,third))},5)
- }
- try{
-  let w=job.worker=new Worker(third?'peak-worker.js?v=13.0':'worker.js?v=12.0&mode=wolf')
-  w.onmessage=e=>done(e.data)
-  w.onerror=fallback
-  w.postMessage({seed:third?runSeed:seed,hard:true,runSeed,trail,third})
- }catch{fallback()}
- return job
-}
-function prepare(){
- let day=datestr()
- if(day===activeDate&&!(duel&&duelSpent))return
- duelSpent=false
- activeDate=day
- let n=Math.floor(Date.parse(day)/86400000)
- prize={name:['奶糖','桃桃','青团','小满','豆花','云朵','金栗'][n%7],color:['#c2895c','#ff8191','#28b98c','#f15440','#aa83ed','#49a7eb','#ffac15'][n%7],rare:n%7===6?'稀有':'普通',id:day.replaceAll('-','')}
- let seed=duel?Math.floor(Math.random()*2147483647):+prize.id
- if(sunMode){world=shape(seed);return}
- seedToken=seed
- world=shape(seed);ready=false;loading=true
- function done(data){if(seed!==seedToken)return;Object.assign(world,data);if(duel)prediction=rankRace(world.frames,world.path)[0];ready=true;loading=false;if(waiting)start()}
- function fallback(){if(!ready&&day===activeDate)done(simulate(seed,hard))}
- try{
-  if(!worker||!duel){worker?.terminate();worker=new Worker('worker.js?v=12.0'+(duel?'&mode=duel':wolfMode?'&mode=wolf':''))}
-  worker.onmessage=e=>{if(e.data.seed!==seed)return;if(!duel)worker.terminate();done(e.data)}
-  worker.onerror=()=>{worker.terminate();worker=null;fallback()};worker.postMessage({seed,hard})
- }catch{setTimeout(fallback,5)}
-}
-function soundButton(){
- return wolfMode?'<button class="audio" data-sound onclick="sounds.toggle()">'+sounds.label()+'</button>':''
-}
+function soundButton(){return '<button onclick="sounds.toggle();this.textContent=sounds.label()">'+sounds.label()+'</button>'}
+function modal(title,body){layer.innerHTML='<div class="modal"><section class="sheet"><h2>'+title+'</h2>'+body+'</section></div>'}
 function home(){
- sounds.stop()
- mode='home';waiting=false;roundStage=2;prepare()
- if(sunMode){mode='sprint';layer.innerHTML='';sprint.home();return}
- layer.innerHTML=`<div class="fade"></div><div class="top"><span class="brand">${icon('mountain')}${duel?'巅峰对决':'云岭牧场'}</span>${soundButton()}<button onclick="farm()">${icon('barn')} 我的牧场 · ${Object.keys(herd).length}</button></div>
- <a class="festivalLink" href="?mode=sun">☀ 抓住那只羊</a><div class="title"><h1>抓住<b>那只羊</b></h1><p>${duel?roundLabel():wolfMode?'狼来了，别跟丢你的小羊':hard?'别眨眼，跟紧它':'盯住它，别让它跑丢了'}</p></div>
- <div class="bottom"><div class="note">${duel?'一局定胜负':wolfMode?'狼来了':hard?'别眨眼':'经典'}　/　60 秒　/　88 只羊</div><button class="play" onclick="start()">${icon('play')} ${duel?'接受挑战':wolfMode?'挑战「狼来了」':hard?'挑战「别眨眼」':'开始挑战'}</button><div class="switches">${duel?'<a href="?mode=wolf">狼来了</a>':'<a href="?mode=duel">决斗版</a>'}${wolfMode?'<a href="?mode=classic">经典版</a><a href="?mode=hard">别眨眼</a>':'<a href="?mode=wolf">狼来了</a><a href="?mode='+(hard?'classic':'hard')+'">'+(hard?'经典版':'别眨眼')+'</a>'}<button class="simple" onclick="help()">${icon('help')} 玩法说明</button></div></div>`
+ team=0;marks=[];answers=[]
+ clearTimeout(timer);ticket++;sounds.stop();mode='home';configure(book.at);world=shape(0);seedToken=0
+ const n=book.at
+ layer.innerHTML=`<div class="fade"></div><div class="top"><span class="brand">${icon('mountain')} 牧场</span>${soundButton()}<button onclick="album()">成就卡 · ${Object.keys(book.awards).length+legacyCards().length}</button></div>
+ <div class="title"><h1>抓住<b>那只羊</b></h1><p><span class="versus">追着阳光，找回小羊</span></p></div>
+ <div class="bottom"><div class="note">${badges[n]}　/　${secs[n]} 秒　/　${sizes[n]} 只羊</div>
+ <button class="play" onclick="classicEntry()">${icon('play')}${n>1?'经典闯关 · '+labels[n]:'经典闯关'}</button>
+ <button class="play sunlight" onclick="setupSun()">☀ 阳光接力 <small>2–6 人</small></button>
+ <div class="switches"><button class="simple" onclick="help()">玩法说明</button></div></div>`
+ prepare(n)
 }
-function modal(title,body){layer.innerHTML=`<div class="modal"><section class="sheet"><h2>${title}</h2>${body}</section></div>`}
+function classicEntry(){if(book.at===1&&!book.awards[1])return begin(1);listStages()}
+function listStages(){
+ modal('经典闯关',[1,2,3].map(i=>`<button class="route" ${i<=book.at?'onclick="begin('+i+')"':'disabled'}><b>${labels[i]}　${badges[i]}</b><small>${sizes[i]} 只 · ${secs[i]} 秒　${book.awards[i]?'✓':i<=book.at?'›':'待解锁'}</small></button>`).join('')+'<small>通过当前关卡后自动解锁下一关。</small><button class="simple" onclick="home()">回首页</button>')
+}
 function help(){
- if(sunMode)return festivalHelp()
- mode='help'
- modal("找回你的小羊",`<p><b>01　认准它</b><br>你有 3 秒记住黄框里的小羊。标记消失后，一路用眼睛跟着它。</p><p><b>02　跟住 60 秒</b><br>${duel?'我会在开跑前选好一只最容易和其他羊混淆的羊。它一路保持同一身份。':wolfMode?'绕过池塘、冲出窄道。最后 10 秒，小心身后的狼！':hard?'羊群会突然加速、斜穿和超越。':'其他羊会从两侧跑进来。'}等羊群在终点停稳，点选你一直盯着的那只。</p><p><b>03　带回牧场</b><br>每天首次抓对就能领养当天的小羊。${duel?'每局新路线，抓对你得一分，抓错 AI 得一分。回放、退出都不计分。':'北京时间零点更新路线，重玩会换目标。'}</p><button class="play" onclick="start()">开始挑战</button><button class="simple" onclick="home()">回首页</button>`)
+ modal('只盯一只羊','<p>开跑前，记住黄框里的羊。黄框消失后，一直跟着它看。羊群入圈停稳，点选它所在的格子。</p><p>答对后自动进入下一关。答错可以回放或重试本关。三关连续一次通过，额外点亮「慧眼识羊」。阳光接力支持2～6人，按编号接力追踪，入圈后一起选羊，统一揭晓。</p><button class="play" onclick="home()">知道了</button>')
 }
-function farm(){
- mode='farm';let keys=Object.keys(herd).sort().reverse()
- modal('我的牧场 · '+keys.length+' 只',`<small>${herd[activeDate]?'今天的小羊已经回家了':'今日小羊「'+prize.name+'」等你带回家'}</small><div class="list">${keys.map(k=>{
- let p=herd[k],o=sprite(80,85,2,()=>{C.translate(40,43);C.scale(1.95,1.95);lamb(0,0,-.3,0);oval(-2,-8,6,1.7,p.color,-.3);oval(2,-10,2,2,'#ffcb31')})
- return '<div class="card"><img alt="" src="'+o.toDataURL()+'"><b>'+p.name+' · '+p.rare+'</b><small>'+k+'<br>#'+p.id+'</small></div>'
- }).join('')}</div><small>${saved?'仅保存在当前浏览器，清除数据后会丢失。':'浏览器存储不可用，关闭页面后会丢失。'}</small>${sunMode?'':'<button class="play" onclick="start()">'+(keys.length?'再跑一趟':'去抓羊')+'</button>'}<button class="simple" onclick="home()">回首页</button>`)
-}
-function start(review=false,from=0,slow=false){
- sounds.stop();sounds.unlock()
- if(!review)prepare()
- if(sunMode&&!review){
-  const job=nextRun(level,roundStage)
-  if(!job.data){
-   waiting=true;mode='help';modal('羊群正在集合…','<button onclick="home()">返回首页</button>');return
-  }
-  if(job.third&&!Peak.init().loaded()){
-   waiting=true;mode='help';modal('野牛正在集合…','<button onclick="home()">返回首页</button>');
-   Peak.init().ready(()=>{if(waiting&&roundStage===3&&Peak.init().loaded())start();else if(waiting)modal('野牛动画未加载','<button onclick="location.reload()">重新加载</button>')});return
-  }
-  world=job.third?Object.assign(Peak.shape(job.runSeed),job.data,{third:true,peak:true,peakSeed:job.runSeed}):Object.assign(shape(job.seed,job.trail,job.third),job.data)
-  seedToken=job.runSeed;ready=true;setRunCache(roundStage,null);if(!job.third)primeSpringAnimals()
-  if(typeof Worker!=='undefined'){nextRun(level,roundStage);if(roundStage===2)nextRun(level,3)}
+function begin(n){if(n<1||n>book.at)return;team=0;perfect=n===1;session=n===1;play(n)}
+async function play(n){
+ clearTimeout(timer);const key=++ticket
+ sounds.stop();sounds.unlock();mode='home'
+ modal(team?"阳光接力":badges[n],'<small>'+(team?team+' 人合作':labels[n])+'　·　'+sizes[n]+' 只羊　·　'+secs[n]+' 秒</small><p style="text-align:center">羊群正在集合…</p><button onclick="home()">回首页</button>')
+ let data=await prepare(n)
+ if(n>=1){
+  try{await Promise.all([charge,collieAtlas].map(img=>img.complete&&img.naturalWidth?null:img.decode()))}
+  catch{if(key===ticket)modal('动物动画加载失败','<button class="play" onclick="location.reload()">刷新重试</button>');return}
  }
- if(!ready){waiting=true;mode='help';modal(duel?'正在挑选对手…':'羊群正在集合…','<button onclick="home()">返回</button>');return}
- waiting=false;replay=review;clip=slow;rate=slow?.25:1
- if(sunMode&&!review){newSunRound();target=-1;selected=-1}
- else if(!review){target=duel?prediction.id:prior<0?Math.floor(Math.random()*5):(prior+1+Math.floor(Math.random()*4))%5;prior=target;selected=-1}
- clock=review?from:sunMode?-2:-3;mode='running';last=performance.now();hud();if(slow)layer.querySelector('.actions button:last-child').textContent='0.25×'
+ if(key!==ticket)return
+ jobs.delete(n)
+ configure(n);seedToken=data.seed
+ world=Object.assign(shape(seedToken),data.offline?simulate(seedToken,true):data)
+ const ranking=rankRace(world.frames,world.path)
+ target=n===1?Math.floor(Math.random()*6):ranking[[0,3,2,0][n]].id
+ if(team)prepareSun()
+ selected=-1;clock=-3;rate=1;replay=false;last=performance.now();mode='running';hud()
+ if(!team&&n<3)prepare(n+1)
+ if(document.hidden)pause()
 }
 function hud(){
- layer.innerHTML=`<div class="fade dark"></div><div class="top hud"><span><strong id="count">5</strong> / ${world.third&&!world.peak?128:88} 只</span><span>${replay?'回放':'剩余'}　<strong id="time">60.0</strong> 秒</span><button aria-label="暂停" onclick="pause()">${icon('pause')}</button><div class="bar"><i id="progress"></i></div></div>${replay?'<div class="actions"><button onclick="result()">退出</button><input aria-label="回放进度" type="range" min="0" max="60" step=".05" oninput="clip=false;clock=+this.value"><button onclick="clip=false;rate=rate===1?.5:rate===.5?.25:1;this.textContent=rate+\'×\'">1×</button></div>':'<div class="status" id="hint"></div>'}`
- if(sunMode&&replay)sunReplayBar()
+ layer.innerHTML=`<div class="fade dark"></div><div class="top hud"><span>${replay?'回放':team?'接力':labels[stage]}　<strong id="count">${stage===1?6:5}</strong> / ${sizes[stage]}</span><span><strong id="time">${secs[stage]}</strong> 秒</span><button onclick="pause()" aria-label="暂停">${icon('pause')}</button><div class="bar"><i id="progress"></i></div></div>`+(replay?'<div class="actions"><button onclick="result()">退出</button><input type="range" aria-label="回放进度" min="0" max="'+finish+'" step=".01" oninput="clock=+this.value"><button onclick="rate=rate===1?.5:1;this.textContent=rate+&quot;×&quot;">'+rate+'×</button></div>':'<div class="status" id="hint"></div>')
 }
 function pause(){
  if(mode!=='running')return
- sounds.stop();mode='paused';modal(replay?'回放暂停':'已暂停','<div class="soundRow">'+sounds.musicButton()+soundButton()+'</div><button class="play" onclick="resume()">继续</button>'+(sunMode&&!replay?'<button class="simple retry" onclick="start()">跟丢了，重新出发</button>':'')+'<button class="simple" onclick="home()">返回首页</button>')
+ sounds.stop();mode='paused';modal('已暂停',soundButton()+'<button class="play" onclick="resume()">继续</button><button class="simple" onclick="retry()">本关重试</button> <button class="simple" onclick="home()">回首页</button>')
 }
-function resume(){sounds.unlock();mode='running';last=performance.now();hud();if(replay)layer.querySelector('.actions button:last-child').textContent=rate+'×'}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else if(sunMode&&waiting&&runCache(roundStage)?.data)start()})
+function resume(){sounds.unlock();mode='running';last=performance.now();hud()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
 function choose(){
- sounds.stop()
- if(sunMode)return sunChoose()
- mode='choose'
- layer.innerHTML='<div class="fade dark"></div><div class="end">你盯着的小羊在哪一格？<small>点选一个编号</small></div><div class="status">羊群已停稳，慢慢找</div>'
+ sounds.stop();mode='choose';if(team)return selectSun(-1)
+ layer.innerHTML='<div class="fade dark"></div><div class="end">你盯的羊在哪一格？<small>点选它的编号</small></div><div class="status">'+titles[stage]+'　·　慢慢找，不限时</div>'
 }
 function pick(i){
  if(mode!=='choose')return
- if(sunMode)return sunToggle(i)
+ if(team)return selectSun(i)
  selected=i
- let ok=i===world.slots[target]
- message=ok?'今天已经领过这只羊啦':'黄色是目标羊，红色是你选的羊'
- if(ok&&!herd[activeDate]){
-  herd[activeDate]=prize;message='「'+prize.name+'」已回到你的牧场'
-  try{localStorage.wool27=JSON.stringify(herd)}catch{saved=false;message='本次已收养，关闭页面后记录会丢失'}
+ if(i!==world.slots[target]){if(stage)perfect=false;result();return}
+ sounds.win()
+ if(stage){
+  const flawless=!!(stage===3&&session&&perfect)
+  book.awards[stage]={slot:i+1,date:new Date().toLocaleDateString('zh-CN'),flawless:flawless||!!book.awards[stage]?.flawless}
  }
- if(duel)duelScore(ok)
- result();if(ok)sounds.win()
+ book.at=Math.max(book.at,Math.min(3,stage+1));remember()
+ if(stage===3){result();return}
+ mode='pass'
+ layer.innerHTML='<div class="fade dark"></div><div class="end">'+(stage?badges[stage]+' · 已获成就卡':'体验通过！')+'<small>抓到了 '+(i+1)+' 号羊</small></div><div class="status">下一关　'+titles[stage+1]+'　·　'+secs[stage+1]+' 秒</div>'
+ timer=setTimeout(()=>play(stage+1),2100)
+}
+function retry(){if(stage)perfect=false;play(stage)}
+function review(){
+ sounds.stop();replay=true;mode='running';clock=0;rate=1;last=performance.now();hud()
 }
 function result(){
- sounds.stop()
- if(sunMode)return sunResult()
- clock=60;replay=false;mode='result'
- let correct=world.slots[target],ok=selected===correct
- layer.innerHTML=`<div class="fade dark"></div><div class="end">${duel?(ok?'你赢了！':'这局我赢了！')+'　'+(correct+1)+' 号':(ok?'抓到了！':'跟丢啦，目标是 ')+(correct+1)+' 号'}<small>${duel?score()+'　·　':''}${message}</small></div><div class="actions"><button aria-label="首页" onclick="home()">${icon('back')}</button><button onclick="start(true)">回放</button>${duel?'<button onclick="start(true,danger(),true)">慢看交会</button>':wolfMode?'<button onclick="start(true,48)">看追逐</button>':''}${ok?'<button onclick="farm()">去牧场</button>':''}<button class="play" onclick="start()">再来一局</button></div>`
+ sounds.stop();mode='result';replay=false;clock=finish
+ if(team)return sunResult()
+ const right=world.slots[target],won=right===selected
+ layer.innerHTML='<div class="fade dark"></div><div class="end">'+(won?'三羊开泰 · 挑战成功！':'目标是 '+(right+1)+' 号羊')+'<small>'+(won?(perfect&&session?'慧眼识羊 · 一气呵成':'三羊开泰成就卡已收藏'):'你点了 '+(selected+1)+' 号，黄色格是目标')+'</small></div><div class="actions"><button onclick="home()">首页</button><button onclick="review()">回放</button>'+(won?'<button class="play" onclick="poster(3)">查看成就卡</button>':'<button class="play" onclick="retry()">本关重试</button>')+'</div>'
+}
+function album(){
+ modal('我的成就卡',[1,2,3].map(i=>'<button class="route" '+(book.awards[i]?'onclick="poster('+i+')"':'disabled')+'><b>'+badges[i]+'</b><small>'+(book.awards[i]?'查看 ›':'通过'+labels[i]+'解锁')+'</small></button>').join('')+''+legacyAlbumButtons()+'<small>进度和成就仅保存在当前浏览器</small><button class="simple" onclick="home()">回首页</button>')
+}
+function poster(n){
+ const a=book.awards[n],out=document.createElement('canvas')
+ out.width=900;out.height=1200
+ const prev=C;C=out.getContext('2d')
+ const grad=C.createLinearGradient(0,0,850,1200)
+ grad.addColorStop(0,['','#bc6c33','#33876c','#cd3523'][n]);grad.addColorStop(1,['','#713719','#093e34','#721827'][n]);C.fillStyle=grad;C.fillRect(0,0,900,1200)
+ C.strokeStyle='#ffdf8b';C.lineWidth=3;C.strokeRect(38,38,824,1124);C.strokeRect(52,52,796,1096)
+ const ink=(s,y,k)=>{C.fillStyle='#ffe7a7';C.font='bold '+k+'px serif';C.textAlign='center';C.fillText(s,450,y)}
+ ink('抓住那只羊　 ·　 单人挑战',157,38);ink(badges[n],350,132)
+ for(let j=0;j<n;j++){
+ const x=450+(j-(n-1)/2)*229,y=(j===1&&n===3)?635:575
+ oval(x,y,120,120,'#ffde8526');lamb(x,y,.14*(j-1),1,0,7)
+ }
+ ink(titles[n]+'　·　'+sizes[n]+' 只羊中找回 '+a.slot+' 号',872,38)
+ ink(a.flawless?'慧眼识羊 · 一气呵成':['','新岁添福，财源滚滚','春风得意，喜事成双','三阳开泰，万事胜意'][n],988,48)
+ ink(a.date,1090,29);C=prev
+ modal('', '<img style="display:block;width:100%;max-height:60dvh;object-fit:contain;user-select:auto;-webkit-touch-callout:default" src="'+out.toDataURL()+'" alt="'+badges[n]+'"><small>长按图片保存</small><button class="simple" onclick="album()">成就册</button> <button class="simple" onclick="home()">回首页</button>')
 }
 canvas.addEventListener('click',e=>{
  if(mode!=='choose')return
- let third=compactPens(),rows=third?16:11,dy=third?32:44
- let col=Math.floor((e.clientX-W/2)/unit/43+4),row=Math.floor((e.clientY-H/2)/unit/dy+rows/2)
- if(col>=0&&col<8&&row>=0&&row<rows)pick(row*8+col)
+ const scale=unit*zoom(finish)
+ const col=Math.floor((e.clientX-W/2)/scale/cellW+penCols/2)
+ const row=Math.floor((e.clientY-H/2)/scale/cellH+penRows/2)
+ if(col>=0&&col<penCols&&row>=0&&row<penRows)pick(row*penCols+col)
 })
 function grid(opacity){
  C.save();C.globalAlpha=opacity
- let h=compactPens()?32:44,hh=compactPens()?256:245
- C.fillStyle='#524027';C.fillRect(-175,-hh,350,hh*2)
- activePens().forEach((p,i)=>{
-  let x=p.x-21.5,y=-p.y-h/2
-  C.fillStyle=(Math.floor(i/8)+i)%2?'#dcb854':'#edcf7c'
+ const w=cellW*penCols,h=cellH*penRows
+ C.fillStyle='#524027';C.fillRect(-w/2-1.4,-h/2-1.4,w+2.8,h+2.8)
+ pens.forEach((p,i)=>{
+  const x=p.x-cellW/2,y=-p.y-cellH/2
+  C.fillStyle=(Math.floor(i/penCols)+i)%2?'#dcb854':'#edcf7c'
   if(mode==='result'&&i===selected)C.fillStyle='#f37456'
-  if(sunMode)C.fillStyle=penColor(i,C.fillStyle)
-  if(mode==='result'&&i===world.slots[target])C.fillStyle='#ffed00'
-  C.fillRect(x+.65,y+.65,41.7,h-1.3)
+  if(team){
+   const picked=answers.includes(i),right=marks.some(m=>m.slot===i)
+   if(mode==='choose'&&picked)C.fillStyle='#72d5fa'
+   if(mode==='result'&&(right||picked))C.fillStyle=right?(picked?'#53ea86':'#ffed00'):'#ff7857'
+  }else if(mode==='result'&&i===world.slots[target])C.fillStyle='#ffed00'
+  C.fillRect(x+.55,y+.55,cellW-1.1,cellH-1.1)
  })
  C.restore()
 }
 function numbers(){
- C.font=(compactPens()?'800 11px':'800 14px')+' system-ui';C.textAlign='left';C.fillStyle='#272515'
- activePens().forEach((p,i)=>C.fillText(i+1,p.x-19,-p.y-(compactPens()?6:7)))
- if(sunMode){sunRings();return}
- if(mode==='result'){
-  let g=pens[world.slots[target]]
-  C.strokeStyle='#fff';C.lineWidth=3;C.strokeRect(g.x-20,-g.y-21,40,42)
- }
-}
-function peakScene(now){
- const count=Peak.render(world,clock,(t,z,cx)=>{if(['running','paused'].includes(mode))sunTrail(t,z,cx)},grid,numbers);
- if(mode==='sunrise')sunRise(now);
- if(mode==='running'){
-  document.getElementById('count').textContent=count;
-  document.getElementById('time').textContent=(60-Math.max(0,clock)).toFixed(1);
-  document.getElementById('progress').style.width=100*Math.max(0,clock)/60+'%';
-  if(replay){layer.querySelector('input').value=Math.max(0,clock);sunReplayTime(clock)}
-  else{let hint=document.getElementById('hint'),msg=sunHint();if(hint.innerHTML!==msg)hint.innerHTML=msg}
+ C.font=stage===2?'800 14px system-ui':'800 11px system-ui';C.textAlign='left';C.fillStyle='#272515'
+ pens.forEach((p,i)=>C.fillText(i+1,p.x-cellW/2+1.5,-p.y-cellH/2+(stage===2?14:10.5)))
+ if(team&&(mode==='choose'||mode==='result')){
+  C.strokeStyle='#fff';C.lineWidth=2.5
+  for(const i of answers){let g=pens[i];C.strokeRect(g.x-cellW/2+1.5,-g.y-cellH/2+1.5,cellW-3,cellH-3)}
+ }else if(mode==='result'){
+  const g=pens[world.slots[target]]
+  C.strokeStyle='#fff';C.lineWidth=1.8;C.strokeRect(g.x-cellW/2+1.3,-g.y-cellH/2+1.3,cellW-2.6,cellH-2.6)
  }
 }
 function scene(now){
- if(world?.peak&&!['home','farm','help','poster'].includes(mode))return peakScene(now);
- let cover=['home','farm','help','poster'].includes(mode),t=cover?0:Math.max(0,clock),z=cover?2.42:zoom(t),s=distance(t,world.trail),cx=world.path(s),scale=unit*z
+ let cover=['home','farm','help'].includes(mode),t=cover?0:Math.max(0,clock),z=cover?2.42:zoom(t),s=distance(t),cx=world.path(s),scale=unit*z
  C.setTransform(density*scale,0,0,density*scale,density*W/2,density*H/2)
  C.translate(-cx,s)
  landscape(world,s,cx,W/(2*scale)+2,H/(2*scale)+2,cover)
  if(cover){
   C.translate(cx,-s)
-  if(sunMode)return sunCover(now)
   let loc=[[-36,-35],[30,-42],[-5,1],[35,29],[-31,46]]
   loc.forEach(([x,y],i)=>lamb(x,y+Math.cos(now*1.8+i)*1.1,[.26,-.13,-.15,.24,-.23][i],now*2+i,.16,i===2?1.29:1.03))
   if(wolfMode)drawHunter(1,55,.07,now*2,.73)
   focus(-5,1,now,1.22);return
  }
- let raceGoal=world.trail?distance(60,true):goal
- if(t>=53){C.save();C.translate(0,-raceGoal);grid(ease((t-53)/1.4));C.restore()}
+ if(t>=Math.max(0,finish-7)){C.save();C.translate(0,-goal);grid(ease((t-finish+7)/1.4));C.restore()}
  C.translate(0,-s)
- if(world.third){
-  for(const a of springAnimals(t))drawSpringAnimal(a,t)
- }else if(wolfMode&&t>=(world.trail?45:50)&&t<(world.trail?57:57.55)){
-  let h=hunter(t,world.sign,world.trail),next=hunter(t+.04,world.sign,world.trail)
-  C.save();C.globalAlpha=world.trail?1:1-ease((t-57)/.55)
-  drawHunter(h.x,-h.y,world.trail&&t>=54.05?mix(Math.atan2(next.x-h.x,8.2),Math.atan2(next.x-h.x,next.y-h.y),ease((t-54.05)/.45)):Math.atan2(next.x-h.x,8.2),t*19,1.04)
+ const eagle=raptor(t,world.aim);if(stage===3&&t>21&&t<29.5)herdScene(t,s,world);if(stormLight(t))storms(t,cx);if(eagle)eagleScene(t,cx,eagle,world.aim)
+ const chase=t+shift
+ if(stage>=1&&chase>=38&&chase<45.55){
+  let h=hunter(t,world.sign,world.path),next=hunter(t+.04,world.sign,world.path)
+  C.save();C.globalAlpha=1-ease((chase-45)/.55)
+  const heading=h.heading??Math.atan2(next.x-h.x,Math.max(3,next.y-h.y+10))
+  drawHunter(h.x,-h.y,heading,t*19+ease((chase-43.55)/1.3)*7,1.04)
   C.restore()
  }
- let f=t*hz,idx=Math.floor(f),u=f-idx,p=world.frames[idx],q=world.frames[Math.min(idx+1,hz*finish)],count=p.length/3,settle=ease((t-58.2)/1.8)
+ const dog=stage===2?classic.collie(t,world.sign):stage>=1?shepherd(chase,cx):null
+ if(dog){
+  const stride=chase/.8-.115*ease((chase-43.45)/.3)
+  drawShepherd(dog.x,-dog.y,dog.heading,stride*22)
+ }
+ let f=t*hz,idx=Math.floor(f),u=f-idx,p=world.frames[idx],q=world.frames[Math.min(idx+1,hz*finish)],count=p.length/3,settle=ease((t-finish+1.8)/1.8)
  for(let i=0;i<count;i++){
-  let a=i*3,x=mix(p[a],q[a],u)+3*settle,y=-mix(p[a+1],q[a+1],u)+4*settle,angle=mix(p[a+2],q[a+2],u)
-  lamb(x,y,angle,t*(14+i%5*.54)+i*2.1+(wolfMode?(world.trail?7*clamp(t-45,0,4)+7*(clamp(t-49,0,6)-clamp(t-49,0,6)**2/12):Math.max(0,t-50)*7):0),(1-settle)*(clock<0?0:1),(duel?.63+.37*(1-ease(t/8))+.19*settle:hard?.83+.17*(1-ease(t/10))-.01*settle:1-.18*settle)*(world.third?mix(.92,.70,ease((t-57)/3)):1))
+  let a=i*3,x=mix(p[a],q[a],u)+3*settle,y=-mix(p[a+1],q[a+1],u)+(stage===2?4:1.5)*settle,angle=mix(p[a+2],q[a+2],u)
+  lamb(x,y,angle,t*(14+i%5*.54)+i*2.1+(wolfMode?Math.max(0,chase-38)*8.7:0),(1-settle)*(clock<0?0:1),lambScale(t))
   if(!duel&&i===target&&(clock<0||replay))focus(x,y,t,1-.19*settle)
  }
- if(!world.third&&world.trail&&t>=53&&t<56.65){
-  let d=shepherd(t,world.sign),n=shepherd(t+.035,world.sign)
-  drawShepherd(d.x,-d.y,Math.atan2(n.x-d.x,n.y-d.y),t*22)
- }
- if(sunMode&&['running','paused'].includes(mode))sunTrail(t,z,cx)
- if(duel&&(clock<0||replay)){
+ if(stage===3)cloudLayer(t,cx,world.sign)
+ if(team)glow(t,p,q,u)
+ else if(duel&&(clock<0||replay)){
   let j=target*3
-  focus(mix(p[j],q[j],u)+3*settle,-mix(p[j+1],q[j+1],u)+4*settle,t,clock<0?1:.78)
+  focus(mix(p[j],q[j],u)+3*settle,-mix(p[j+1],q[j+1],u)+(stage===2?4:1.5)*settle,t,clock<0?1:.78+.22*(1-ease(t/referenceTime)))
  }
- if(t>59){C.save();C.translate(0,s-raceGoal);C.globalAlpha=ease(t-59);numbers();C.restore()}
- if(mode==='sunrise')sunRise(now)
+ if(t>finish-1){C.save();C.translate(0,s-goal);C.globalAlpha=ease(t-finish+1);numbers();C.restore()}
  if(mode==='running'){
+  if(!previewChase){
   document.getElementById('count').textContent=count
-  document.getElementById('time').textContent=(60-t).toFixed(1)
-  document.getElementById('progress').style.width=100*t/60+'%'
-  if(replay){layer.querySelector('input').value=t;if(sunMode)sunReplayTime(t)}
-  else{let hint=document.getElementById('hint'),msg=sunMode?sunHint():clock<0?'盯住黄框里的羊　<b>'+Math.ceil(-clock)+'</b>':t<3?'跟紧它':wolfMode&&t>=50&&t<51.5?'狼来了！':t>=homeRun?'快到家了，等羊群停稳':''
+  document.getElementById('time').textContent=((finish-t)/pace).toFixed(1)
+  document.getElementById('progress').style.width=100*t/finish+'%'
+  }
+  if(replay)layer.querySelector('input').value=t
+  else{let hint=document.getElementById('hint'),msg=clock<0?'记住黄框里的羊　<b>'+Math.ceil(-clock)+'</b>':t>=homeRun?'等羊群停稳，再点选':t<3?'跟紧它':stage===3&&t>=12.8&&t<14.85?'天上有动静…':stage===3&&t>=14.85&&t<15.8?'老鹰俯冲！':stage===3&&t>=15.9&&t<17.05?'右边还有一只！':stage===3&&t>=21.95&&t<22.85?'听，蹄声！':stage===3&&t>=22.85&&t<24?'野牛来了！':stage===3&&t>=25.3&&t<26.45?'还有一群！':stage===3&&t>=29.55&&t<30.55?'起风了…':stage===3&&t>=32.08&&t<33.06?'右边还有一股！':stage>=1&&chase>=38&&chase<39.5?'狼来了！':stage>=1&&chase>=43.32&&chase<44.91?'边牧来了！':!previewChase&&t>=homeRun?'快到家了，等羊群停稳':''
+   if(team)msg=relayHint(t,msg)
    if(hint.innerHTML!==msg)hint.innerHTML=msg}
  }
 }
-let prevMode='',prevSize='',drawAt=0
 function loop(ms){
  requestAnimationFrame(loop)
- if(mode==='sprint'){prevMode='sprint';sprint.render(ms);return}
  if(mode==='running'){
-  clock=Math.min(60,clock+Math.max(0,(ms-last)/1000)*rate);last=ms
-  if(clip&&clock>danger()+3){clip=false;rate=1;layer.querySelector('.actions button:last-child').textContent='1×'}
-  if(!replay){sounds.update(clock,60,world.trail,world.third,world.peak);if(world.peak)peakAudio.update(clock*.8)}
-  if(clock>=60){if(replay)result();else choose()}
+  const dt=Math.max(0,(ms-last)/1000)*rate;last=ms
+  clock=Math.min(finish,clock<0?(clock+dt<0?clock+dt:(clock+dt)*pace):clock+dt*pace)
+  if(!replay)sounds.update(clock)
+  if(clock>=finish){if(replay)result();else choose()}
  }
- let size=W+'x'+H
- if(prevMode===mode&&size===prevSize&&mode!=='running'&&mode!=='sunrise'&&(mode!=='home'||ms-drawAt<45))return
- scene(ms/1000);drawAt=ms;prevSize=size;prevMode=mode
-}
-function beginThird(){if(roundStage!==2||hits!==level||!cardData)return;roundStage=3;waiting=false;start()}
-function enterLong(n,action='start'){
- sprint.leave();level=n;mode='home';roundStage=2
- if(action==='farm')return farm()
- if(action==='poster')return showPoster(true)
- if(action==='help')return festivalHelp()
- start()
+ const key=mode+W+'_'+H+'_'+seedToken
+ if(prior===key&&mode!=='running'&&mode!=='home')return
+ prior=key;scene(ms/1000)
 }
 home();requestAnimationFrame(loop)

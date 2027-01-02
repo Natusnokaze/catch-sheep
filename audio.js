@@ -1,12 +1,9 @@
 const sounds=(()=>{
- let enabled=true,music=true,ctx,bus,loop,score,howled=false,howled2=false,barked=0,cues={},promises={},duckUntil=0,paradePlayed=new Set()
- const fx=new Set()
- try{enabled=localStorage.wolfSound!=='off';music=localStorage.meadowMusic!=='off'}catch{}
- for(let name of ['meadow',...(wolfMode?['howl','baa','gallop']:[]),...(sunMode?['bell','collie-barks']:[])]){
-  promises[name]=fetch(name+'.mp3'+(name==='collie-barks'?'?v=12.0':'')).then(r=>r.arrayBuffer()).catch(()=>null)
- }
+ let enabled=true,ctx,bus,loop,voice,howled=false,barked=false,barkVoice=null,cues={},promises={}
+ try{enabled=localStorage.wolfSound!=='off'}catch{}
+ if(wolfMode)for(let name of ['howl','baa','gallop','bark'])promises[name]=fetch(name+'.mp3').then(r=>r.arrayBuffer()).catch(()=>null)
  function unlock(){
-  if(!enabled&&!music)return
+  if(!wolfMode||!enabled)return
   try{
    if(!ctx){
     ctx=new(window.AudioContext||window.webkitAudioContext)()
@@ -16,78 +13,87 @@ const sounds=(()=>{
    if(ctx.state!=='running')ctx.resume().catch(()=>{})
   }catch{}
  }
- function play(key,volume,repeat=false,offset=0,delay=0,pitch=1){
-  if(!ctx||!cues[key]||offset>=cues[key].duration||(key==='meadow'?!music:!enabled))return null
-  const source=ctx.createBufferSource(),gain=ctx.createGain(),track={source,gain}
+ function emit(key,volume,repeat=false){
+  if(!ctx||!cues[key]||!enabled)return null
+  let source=ctx.createBufferSource(),gain=ctx.createGain()
   source.buffer=cues[key];source.loop=repeat;gain.gain.value=volume
-  if(key!=='meadow')fx.add(track)
-  source.onended=()=>{fx.delete(track);gain.disconnect();source.disconnect()}
-  source.connect(gain);gain.connect(bus);source.playbackRate.value=pitch;source.start(ctx.currentTime+delay,offset)
-  return track
+  source.connect(gain);gain.connect(bus);source.start()
+  return {source,gain}
  }
- function fade(track){
-  if(!track)return
-  track.gain.gain.setTargetAtTime(0,ctx.currentTime,.018)
-  track.source.stop(ctx.currentTime+.11)
+ let gust=null,noise=null,cry=null
+ function silence(){if(cry){cry.o.stop();cry=null}if(gust)gust.o.stop();gust=null}
+ function swoop(t){
+  const wind=stormLight(t),e=wind?{u:0}:raptor(t)
+  if(!e||e.u>6.8){silence();return}
+  if(!gust){
+   if(!noise){
+    noise=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate)
+    let d=noise.getChannelData(0)
+    for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1
+   }
+   let o=ctx.createBufferSource(),g=ctx.createGain(),f=ctx.createBiquadFilter()
+   o.buffer=noise;o.loop=true;g.gain.value=0;f.type='lowpass';f.Q.value=3
+   o.connect(f);f.connect(g);g.connect(bus);o.start();gust={o,g,f}
+  }
+  let a=ctx.currentTime
+  if(wind){
+   if(cry){cry.o.stop();cry=null}
+   const p=Math.exp(-((t-windDelay-24.42)**2)/.47)+Math.exp(-((t-windDelay-26.14)**2)/.56)
+   gust.g.gain.setTargetAtTime(wind*(.35+.53*p),a,.055)
+   gust.f.frequency.setTargetAtTime(260+wind*(174+110*Math.sin(5*t)+602*p),a,.04)
+   return
+  }
+  let pulse=Math.exp(-((e.u-2.6)**2)/.097)+Math.exp(-((e.u-3.96)**2)/.097)
+  gust.g.gain.setTargetAtTime(.055+.72*pulse,a,.04)
+  gust.f.frequency.setTargetAtTime(340+1260*pulse,a,.035)
+  if(e.u>=5.08&&!cry){
+   let o=ctx.createOscillator(),g=ctx.createGain()
+   o.type='triangle';g.gain.value=0;o.connect(g);g.connect(bus);o.start();cry={o,g}
+  }
+  if(cry){
+   const q=e.u-5.08
+   cry.o.frequency.setTargetAtTime(1390+615*ease(q/.15)-1080*ease((q-.15)/.61)+48*Math.sin(q*89),a,.017)
+   cry.g.gain.setTargetAtTime(.098*ease(q/.075)*ease((.79-q)/.47),a,.018)
+  }
  }
  function stop(){
-  if(typeof peakAudio!=='undefined')peakAudio.stop();
-  for(const track of fx)fade(track)
-  fx.clear();fade(score);loop=score=null;duckUntil=0
+  silence()
+  if(loop)loop.source.stop();if(voice)voice.source.stop()
+  if(barkVoice)barkVoice.source.stop()
+  barkVoice=loop=voice=null
  }
- function duck(seconds){
-  if(!ctx||!enabled)return
-  duckUntil=Math.max(duckUntil,ctx.currentTime+seconds)
- }
- function update(t,end=60,trail=false,third=false,peak=false){
-  if(!ctx||t<0)return
-  let wolfAt=third?43:trail?45:50,boost=third?0:trail?ease((t-45)/1.5)*(1-ease((t-49)/6)):ease(t-50)
-  if(third&&t<1)paradePlayed.clear()
-  if(t<wolfAt)howled=false
-  if(t<47)howled2=false
-  if(trail&&t<53)barked=0
-  if(wolfMode&&enabled&&!peak){
-   if(!loop)loop=play('gallop',.1,true)
-   if(loop){
-    loop.gain.gain.value=(.085+.17*t/60+.11*boost)*(1-ease((t-end+1.4)/1.4))
-    loop.source.playbackRate.value=.86+.17*t/60+.35*(trail?boost:ease((t-50)/1.5))
-   }
-   if(!third&&!howled&&t>=wolfAt&&t<wolfAt+1){duck(1.65);play('howl',1.05);howled=true}
-   if(third){
-    const events=[[7,'howl',.48],[9,'collie-barks',.46],[17,'howl',.48],[19,'collie-barks',.46],[31,'howl',.54],[34,'collie-barks',.50],[47,'howl',.67],[51,'collie-barks',.68]]
-    for(const [at,key,vol] of events)if(t>=at&&t<at+.7&&cues[key]&&!paradePlayed.has(at)){
-     paradePlayed.add(at);duck(at>=47?2.2:1.3);play(key,vol)
-     if(at>=47){play(key,.29,false,0,.21,.89);play(key,.24,false,0,.49,1.12);play(key,.18,false,0,.78,.98)}
-    }
-   }
-   if(!third&&trail&&!barked&&t>=53&&t<54.4&&cues['collie-barks']){
-    if(play('collie-barks',.86)){barked=1;duck(1.34)}
-   }
+
+ let lastHoof=-1
+ function update(t){
+  if(!wolfMode||!enabled||!ctx||t<0)return
+  swoop(t)
+  let thunder=stage!==3?0:Math.max(ease((t-21.9)/.95)*ease((25.3-t)/.86),ease((t-24.95)/.94)*ease((28.8-t)/.86))
+  let n=Math.floor(t*8)
+  if(thunder>0&&n!==lastHoof){
+   lastHoof=n
+   const o=ctx.createOscillator(),g=ctx.createGain(),a=ctx.currentTime
+   o.frequency.setValueAtTime(155+(n%3)*12,a);o.frequency.exponentialRampToValueAtTime(54,a+.099)
+   g.gain.setValueAtTime(.001,a);g.gain.linearRampToValueAtTime(thunder*(n%2?.18:.31),a+.008);g.gain.exponentialRampToValueAtTime(.001,a+.14)
+   o.connect(g);g.connect(bus);o.start();o.stop(a+.15)
   }
-  if(!music)return
-  // First-level rounds take one short phrase. Full rounds follow the clock.
-  if(!score)score=play('meadow',0,false,t)
-  if(score){
-   const low=ctx.currentTime<duckUntil
-   const v=(low?.14:end===60?.41:.34)*(1-ease((t-end+1.1)/1.1))
-   score.gain.gain.setTargetAtTime(v,ctx.currentTime,low?.035:.14)
+  let rush=ease((t-3.16)/.32)*ease((6.9-t)/1.7)
+  if(!loop)loop=emit('gallop',.1,true)
+  if(loop){
+   loop.gain.gain.value=(.085+.42*rush+.39*thunder+.17*t/48+.11*ease(t-38))*(1-ease((t-46)/2))
+   loop.source.playbackRate.value=.86+.46*rush-.24*thunder+.17*t/48+.35*ease((t-38)/1.5)
   }
+  t+=shift
+  if(t<43.35)barked=false
+  if(!barked&&t>=43.35&&t<44){barkVoice=emit('bark',.8);barked=!!barkVoice}
+  if(t<38)howled=false
+  if(!howled&&t>=38&&t<39){voice=emit('howl',1.05);howled=true}
  }
  function toggle(){
   enabled=!enabled
-  if(typeof peakAudio!=='undefined'&&!enabled)peakAudio.stop();
-  if(!enabled){for(const tr of fx)fade(tr);fx.clear();loop=null}else unlock()
+  if(!enabled)stop();else unlock()
   try{localStorage.wolfSound=enabled?'on':'off'}catch{}
   document.querySelectorAll('[data-sound]').forEach(el=>el.textContent=label())
  }
- function toggleMusic(el){
-  music=!music
-  if(!music){fade(score);score=null}else unlock()
-  try{localStorage.meadowMusic=music?'on':'off'}catch{}
-  el.textContent=musicLabel()
- }
- function musicLabel(){return music?'音乐开':'音乐关'}
  function label(){return enabled?'音效开':'音效关'}
- function musicButton(){return '<button onclick="sounds.toggleMusic(this)">'+musicLabel()+'</button>'}
- return {context:()=>ctx,ding:()=>{duck(.85);play('bell',.94)},unlock,update,stop,toggle,label,musicButton,toggleMusic,win:()=>{if(wolfMode)play('baa',.55)}}
+ return {unlock,update,stop,toggle,label,win:()=>{if(wolfMode)voice=emit('baa',.55)}}
 })()
